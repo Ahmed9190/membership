@@ -168,8 +168,36 @@ pub struct UnfreezeSubscriptionHandler;
 impl CommandHandler<UnfreezeSubscription> for UnfreezeSubscriptionHandler {
     type Output = ();
 
-    async fn handle(&self, _command: UnfreezeSubscription, _pool: &Pool<Postgres>) -> Result<Self::Output, sqlx::Error> {
-        Err(sqlx::Error::Protocol("Not implemented yet".into()))
+    async fn handle(&self, command: UnfreezeSubscription, pool: &Pool<Postgres>) -> Result<Self::Output, sqlx::Error> {
+        let mut tx = pool.begin().await?;
+
+        // 1. Lock and Get Subscription
+        let sub_opt: Option<Subscription> = sqlx::query_as(
+            "SELECT * FROM subscriptions WHERE id = $1 FOR UPDATE"
+        )
+        .bind(command.subscription_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+
+        let sub = match sub_opt {
+            Some(s) => s,
+            None => return Err(sqlx::Error::RowNotFound),
+        };
+
+        // 2. Validate
+        if sub.status != SubscriptionStatus::Frozen {
+             return Err(sqlx::Error::Protocol(format!("Subscription {} is not frozen", sub.id).into()));
+        }
+
+        // Permission check
+        if sub.owner_id != command.actor_id {
+             return Err(sqlx::Error::Protocol("Permission denied".into()));
+        }
+
+        // TODO: Implement calculation, expiration extension, and event generation
+        
+        tx.rollback().await?;
+        Err(sqlx::Error::Protocol("Validation passed, implementation pending".into()))
     }
 }
 
