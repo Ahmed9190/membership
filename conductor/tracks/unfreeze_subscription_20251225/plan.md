@@ -2,7 +2,7 @@
 
 This plan outlines the steps to implement the unfreeze subscription workflow, including command handling, domain logic, and event generation.
 
-## Phase 1: Command and Event Definitions
+## Phase 1: Command and Event Definitions [checkpoint: 1d2567d]
 *Goal: Define the core data structures for unfreezing.*
 
 - [x] Task: Define `UnfreezeSubscription` command struct (a8d7e52)
