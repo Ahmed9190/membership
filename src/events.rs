@@ -28,6 +28,25 @@ pub struct SlotsShifted {
     pub shift_direction: String, // "left" or "right"
 }
 
+/// Event emitted when a subscription is unfrozen.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SubscriptionUnfrozen {
+    pub subscription_id: Uuid,
+    pub unfrozen_at: DateTime<Utc>,
+    pub frozen_duration: String, // interval string
+    pub reinsert_slot_index: Option<i32>,
+    pub expiration_extended_by: String, // interval string
+}
+
+/// Event emitted when an expiration date is recalculated.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExpirationDateRecalculated {
+    pub subscription_id: Uuid,
+    pub old_expiration: DateTime<Utc>,
+    pub new_expiration: DateTime<Utc>,
+    pub reason: String,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -64,5 +83,32 @@ mod tests {
         let json = serde_json::to_value(&event).unwrap();
         assert_eq!(json["shift_direction"], "left");
         assert_eq!(json["affected_subscriptions"].as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn test_serialize_subscription_unfrozen() {
+        let event = SubscriptionUnfrozen {
+            subscription_id: Uuid::new_v4(),
+            unfrozen_at: Utc::now(),
+            frozen_duration: "1 month".to_string(), // Simplified for test
+            reinsert_slot_index: Some(5),
+            expiration_extended_by: "1 month".to_string(),
+        };
+
+        let json = serde_json::to_value(&event).unwrap();
+        assert_eq!(json["reinsert_slot_index"], 5);
+    }
+
+    #[test]
+    fn test_serialize_expiration_date_recalculated() {
+        let event = ExpirationDateRecalculated {
+            subscription_id: Uuid::new_v4(),
+            old_expiration: Utc::now(),
+            new_expiration: Utc::now() + chrono::Duration::days(30),
+            reason: "unfreeze".to_string(),
+        };
+
+        let json = serde_json::to_value(&event).unwrap();
+        assert_eq!(json["reason"], "unfreeze");
     }
 }
