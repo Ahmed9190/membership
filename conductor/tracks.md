@@ -9,5 +9,6 @@ This file tracks all major tracks for the project. Each track has its own detail
 
 ---
 
-## [x] Track: Implement PostgreSQL Schema and Event Store Persistence
-*Link: [./conductor/tracks/persistence_layer_20251225/](./conductor/tracks/persistence_layer_20251225/)*
+## [~] Track: Subscription Freeze Command Handler
+*Link: [./conductor/tracks/subscription_freeze_20251225/](./conductor/tracks/subscription_freeze_20251225/)*
+

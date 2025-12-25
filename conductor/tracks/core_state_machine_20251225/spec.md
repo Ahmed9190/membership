@@ -3,6 +3,11 @@
 ## Overview
 This track implements the foundational data structures and state transition logic for the membership system. It focuses on the internal Rust representation of a subscription and the rules governing its lifecycle.
 
+**CRITICAL:** This implementation must strictly adhere to the requirements and edge cases defined in `conductor/comprehensive_test_cases.md`, specifically:
+- **Core Entity States:** Complete state space coverage.
+- **Category 11:** State Machine and Invariant Violations.
+- **Category 1:** Single-Operation Base Cases (where relevant to state transitions).
+
 ## Requirements
 
 ### 1. Data Structures

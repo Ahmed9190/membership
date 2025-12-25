@@ -16,10 +16,15 @@ To provide a secure, performant, and reliable backend system for managing user m
 - **Performance:** Leverage Rust for low-latency responses.
 - **Maintainability:** comprehensive type safety and clean architecture.
 
+## Validation Source of Truth
+**CRITICAL:** All implementations must pass the relevant test cases defined in [conductor/comprehensive_test_cases.md](./comprehensive_test_cases.md). This document contains the definitive list of edge cases, race conditions, and failure scenarios that must be handled.
+
 ## Key Features
+
 - **User Management:** Registration, Login, Password Reset.
 - **Role-Based Access Control (RBAC):** different tiers (e.g., Guest, Member, Admin).
 - **Subscription Tracking:** Active, Expired, Cancelled states.
+- **Persistence and Event Sourcing:** robust PostgreSQL storage with a complete audit trail of all subscription changes.
 
 ---
 

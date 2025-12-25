@@ -8,9 +8,9 @@ This plan outlines the steps to implement the Command Handler layer and the Free
 - [x] Task: Define `FreezeSubscription` command struct (dbedb8c)
     - [x] Create `src/commands.rs` (or similar)
     - [x] Define struct with required fields (id, actor, reason, correlation)
-- [ ] Task: Define Domain Events for Freeze
-    - [ ] Update `src/entities.rs` (or create `src/events.rs`)
-    - [ ] Define `SubscriptionFrozen` and `SlotsShifted` event structs
+- [x] Task: Define Domain Events for Freeze (84ce82e)
+    - [x] Update `src/entities.rs` (or create `src/events.rs`)
+    - [x] Define `SubscriptionFrozen` and `SlotsShifted` event structs
 - [ ] Task: Conductor - User Manual Verification 'Phase 1: Command and Event Definitions' (Protocol in workflow.md)
 
 ## Phase 2: Command Handler Infrastructure
