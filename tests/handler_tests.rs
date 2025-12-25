@@ -126,6 +126,7 @@ async fn test_unfreeze_subscription_transactional() {
     let original_expiration = Utc::now() - chrono::Duration::days(30);
     sub.original_expiration_date = original_expiration;
     sub.adjusted_expiration_date = original_expiration;
+    sub.version += 1;
     repo.save(&sub).await.unwrap();
 
     // Create a frozen event 30 days ago to simulate duration
