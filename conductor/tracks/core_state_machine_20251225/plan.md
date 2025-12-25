@@ -30,4 +30,4 @@ This plan outlines the steps to implement the core subscription data model and s
     - [x] Review `conductor/comprehensive_test_cases.md` and ensure all "Core Entity States" are represented.
     - [x] Write unit tests for "Category 11: State Machine and Invariant Violations" scenarios.
     - [x] Verify that invalid transitions (e.g., Cancelled -> Frozen) are rejected as per test case #155.
-- [ ] Task: Conductor - User Manual Verification 'Phase 2: State Transition Logic' (Protocol in workflow.md)
+- [x] Task: Conductor - User Manual Verification 'Phase 2: State Transition Logic' (82f490e) (Protocol in workflow.md)
