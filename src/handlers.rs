@@ -1,8 +1,8 @@
 use sqlx::Postgres;
 use sqlx::Pool;
+use uuid::Uuid;
 use crate::commands::FreezeSubscription;
-use crate::repository::{PostgresSubscriptionRepository, SubscriptionRepository};
-use crate::entities::SubscriptionStatus;
+use crate::entities::{Subscription, SubscriptionStatus};
 
 pub trait CommandHandler<C> {
     type Output;
@@ -15,24 +15,146 @@ impl CommandHandler<FreezeSubscription> for FreezeSubscriptionHandler {
     type Output = ();
 
     async fn handle(&self, command: FreezeSubscription, pool: &Pool<Postgres>) -> Result<Self::Output, sqlx::Error> {
-        let repo = PostgresSubscriptionRepository::new(pool.clone());
-        
-        let subscription = repo.find_by_id(command.subscription_id).await?;
-        
-        match subscription {
-            Some(sub) => {
-                if sub.status != SubscriptionStatus::Active {
-                    // For now, just return a generic sqlx error or custom error. 
-                    // Since the trait returns sqlx::Error, we'll map it to that for now.
-                    // Ideally we should have a DomainError.
-                    return Err(sqlx::Error::Protocol(format!("Subscription {} is not active", sub.id).into()));
-                }
-                Ok(())
-            },
-            None => {
-                Err(sqlx::Error::RowNotFound)
-            }
+        let mut tx = pool.begin().await?;
+
+        // 1. Lock and Get Subscription
+        let sub_opt: Option<Subscription> = sqlx::query_as(
+            "SELECT * FROM subscriptions WHERE id = $1 FOR UPDATE"
+        )
+        .bind(command.subscription_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+
+        let sub = match sub_opt {
+            Some(s) => s,
+            None => return Err(sqlx::Error::RowNotFound),
+        };
+
+        // 2. Validate
+        if sub.status != SubscriptionStatus::Active {
+             return Err(sqlx::Error::Protocol(format!("Subscription {} is not active", sub.id).into()));
         }
+
+        let queue_id = sub.queue_id;
+        let current_slot = sub.slot_index.ok_or(sqlx::Error::Protocol("Active subscription has no slot".into()))?;
+
+        // 3. Find affected subscriptions (Slots to shift)
+        #[derive(sqlx::FromRow)]
+        struct AffectedSub { id: Uuid, slot_index: Option<i32> }
+        
+        let affected_rows: Vec<AffectedSub> = sqlx::query_as(
+            "SELECT id, slot_index FROM subscriptions WHERE queue_id = $1 AND slot_index > $2 FOR UPDATE"
+        )
+        .bind(queue_id)
+        .bind(current_slot)
+        .fetch_all(&mut *tx)
+        .await?;
+
+        // 4. Update Subscription Status
+        let new_version = sub.version + 1;
+        sqlx::query(
+            "UPDATE subscriptions SET status = $1, version = $2, slot_index = NULL WHERE id = $3"
+        )
+        .bind(SubscriptionStatus::Frozen)
+        .bind(new_version)
+        .bind(sub.id)
+        .execute(&mut *tx)
+        .await?;
+
+        // 5. Shift Slots
+        if !affected_rows.is_empty() {
+            sqlx::query(
+                "UPDATE subscriptions SET slot_index = slot_index - 1 WHERE queue_id = $1 AND slot_index > $2"
+            )
+            .bind(queue_id)
+            .bind(current_slot)
+            .execute(&mut *tx)
+            .await?;
+        }
+
+        // 6. Create SubscriptionFrozen Event
+        let event_id_frozen = Uuid::new_v4();
+        let occurred_at = chrono::Utc::now();
+        let frozen_event_data = serde_json::json!({
+            "frozen_at": occurred_at,
+            "frozen_by": command.actor_id,
+            "reason": command.reason,
+            "original_slot_index": current_slot
+        });
+
+        sqlx::query(
+            "INSERT INTO subscription_events (event_id, aggregate_id, event_type, event_data, event_version, occurred_at, actor_id, correlation_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)"
+        )
+        .bind(event_id_frozen)
+        .bind(sub.id)
+        .bind("SubscriptionFrozen")
+        .bind(&frozen_event_data)
+        .bind(new_version)
+        .bind(occurred_at)
+        .bind(command.actor_id)
+        .bind(command.correlation_id)
+        .execute(&mut *tx)
+        .await?;
+        
+        // Insert to Outbox (Payload is the full event structure)
+        let full_frozen_event = serde_json::json!({
+            "event_id": event_id_frozen,
+            "aggregate_id": sub.id,
+            "event_type": "SubscriptionFrozen",
+            "event_data": frozen_event_data,
+            "event_version": new_version,
+            "occurred_at": occurred_at,
+            "actor_id": command.actor_id,
+            "correlation_id": command.correlation_id
+        });
+
+        sqlx::query(
+            "INSERT INTO outbox (id, event_id, event_type, payload) VALUES ($1, $2, $3, $4)"
+        )
+        .bind(Uuid::new_v4())
+        .bind(event_id_frozen)
+        .bind("SubscriptionFrozen")
+        .bind(&full_frozen_event)
+        .execute(&mut *tx)
+        .await?;
+
+        // 7. Create SlotsShifted Event (Queue Aggregate)
+        if !affected_rows.is_empty() {
+             let event_id_shifted = Uuid::new_v4();
+             let affected_list: Vec<_> = affected_rows.iter().map(|s| {
+                 serde_json::json!({
+                     "subscription_id": s.id,
+                     "old_slot": s.slot_index,
+                     "new_slot": s.slot_index.unwrap() - 1
+                 })
+             }).collect();
+             
+             let shifted_event_data = serde_json::json!({
+                 "queue_id": queue_id,
+                 "affected_subscriptions": affected_list,
+                 "shift_direction": "left",
+                 "shift_amount": 1
+             });
+             
+             sqlx::query(
+                "INSERT INTO subscription_events (event_id, aggregate_id, aggregate_type, event_type, event_data, event_version, occurred_at, actor_id, correlation_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)"
+             )
+             .bind(event_id_shifted)
+             .bind(queue_id)
+             .bind("Queue")
+             .bind("SlotsShifted")
+             .bind(&shifted_event_data)
+             .bind(1) // Assuming version 1 for now
+             .bind(occurred_at)
+             .bind(command.actor_id)
+             .bind(command.correlation_id)
+             .execute(&mut *tx)
+             .await?;
+        }
+
+        tx.commit().await?;
+
+        Ok(())
     }
 }
 
