@@ -24,7 +24,7 @@ This plan outlines the steps to implement the unfreeze subscription workflow, in
 - [x] Task: Implement `UnfreezeSubscriptionHandler` validation (0f13dc9)
     - [ ] Implement `handle` method skeleton
     - [ ] Add basic validation checks
-- [ ] Task: Write failing integration test for Transactional Unfreeze
+- [x] Task: Write failing integration test for Transactional Unfreeze (8ee4b9d)
     - [ ] Setup: Create frozen subscription with past `original_expiration`
     - [ ] Action: Execute unfreeze command
     - [ ] Assert: Status is ACTIVE
