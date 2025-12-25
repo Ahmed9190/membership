@@ -22,7 +22,7 @@ This plan outlines the steps to implement the Command Handler layer and the Free
 - [ ] Task: Conductor - User Manual Verification 'Phase 2: Command Handler Infrastructure' (Protocol in workflow.md)
 
 ## Phase 3: Freeze Logic Implementation (TDD)
-*Goal: Implement the FreezeSubscriptionHandler with transactional logic.*
+*Goal: Implement the FreezeSubscriptionHandler with transactional logic.* [checkpoint: 3db4867]
 
 - [x] Task: Write failing tests for Freeze validation (2698871)
     - [x] Test: Reject if subscription not found
@@ -45,4 +45,4 @@ This plan outlines the steps to implement the Command Handler layer and the Free
     - [x] Perform slot shift query
     - [x] Insert events
     - [x] Commit transaction
-- [ ] Task: Conductor - User Manual Verification 'Phase 3: Freeze Logic Implementation (TDD)' (Protocol in workflow.md)
+- [x] Task: Conductor - User Manual Verification 'Phase 3: Freeze Logic Implementation (TDD)' (Protocol in workflow.md)
