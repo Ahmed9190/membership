@@ -8,7 +8,7 @@ This plan outlines the steps to implement the unfreeze subscription workflow, in
 - [x] Task: Define `UnfreezeSubscription` command struct (a8d7e52)
     - [ ] Create/Update `src/commands.rs`
     - [ ] Define struct with required fields (id, actor, reason, correlation)
-- [ ] Task: Define Domain Events for Unfreeze
+- [x] Task: Define Domain Events for Unfreeze (40f2605)
     - [ ] Update `src/events.rs`
     - [ ] Define `SubscriptionUnfrozen` event struct
     - [ ] Define `ExpirationDateRecalculated` event struct
