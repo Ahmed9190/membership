@@ -9,7 +9,7 @@ This plan outlines the steps to implement the core subscription data model and s
     - [ ] Write failing tests for entity creation and default states
     - [ ] Implement `SubscriptionStatus` enum
     - [ ] Implement `Subscription` struct with necessary fields
-- [ ] Task: Implement basic validation and helper methods
+- [x] Task: Implement basic validation and helper methods (5bb1bc1)
     - [ ] Write failing tests for validation logic (e.g., owner_id not null)
     - [ ] Implement validation logic for `Subscription` fields
 - [ ] Task: Conductor - User Manual Verification 'Phase 1: Domain Entities and Basic Structures' (Protocol in workflow.md)
