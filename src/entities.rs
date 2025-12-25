@@ -207,7 +207,7 @@ mod tests {
                                         
                                             #[test]
                                             fn test_comprehensive_state_space() {
-                                                let mut sub = Subscription::new(Uuid::new_v4(), Uuid::new_v4(), Utc::now());
+                                                let sub = Subscription::new(Uuid::new_v4(), Uuid::new_v4(), Utc::now());
                                                 
                                                 // Test all states mentioned in comprehensive_test_cases.md
                                                 let states = vec![
@@ -246,12 +246,32 @@ mod tests {
                                             #[test]
                                             fn test_category_11_1_155() {
                                                 // Case 155: Transition from cancelled to frozen should be prevented
-                                                let mut sub = Subscription::new(Uuid::new_v4(), Uuid::new_v4(), Utc::now());
+                                                let sub = Subscription::new(Uuid::new_v4(), Uuid::new_v4(), Utc::now());
+                                                let mut sub = sub; // Shadow to make mutable for first transition
                                                 sub.transition(SubscriptionStatus::Cancelled).unwrap();
                                                 assert_eq!(sub.status, SubscriptionStatus::Cancelled);
                                                 
                                                 let result = sub.transition(SubscriptionStatus::Frozen);
                                                 assert!(result.is_err(), "Transition from Cancelled to Frozen must be prevented (Case 155)");
+                                            }
+
+                                            #[test]
+                                            fn test_category_11_additional_invariants() {
+                                                // Case 156: Frozen -> Expired
+                                                let mut sub = Subscription::new(Uuid::new_v4(), Uuid::new_v4(), Utc::now());
+                                                sub.transition(SubscriptionStatus::PendingFreeze).unwrap();
+                                                sub.transition(SubscriptionStatus::Frozen).unwrap();
+                                                
+                                                // Attempt to expire directly from Frozen
+                                                let result = sub.transition(SubscriptionStatus::Expired);
+                                                assert!(result.is_err(), "Direct transition from Frozen to Expired should be rejected (Case 156 - assuming expiration requires calculation or unfreeze first)");
+
+                                                // Case 157: Cancelled -> PendingTransfer
+                                                let mut sub2 = Subscription::new(Uuid::new_v4(), Uuid::new_v4(), Utc::now());
+                                                sub2.transition(SubscriptionStatus::Cancelled).unwrap();
+                                                
+                                                let result2 = sub2.transition(SubscriptionStatus::PendingTransfer);
+                                                assert!(result2.is_err(), "Transition from Cancelled to PendingTransfer must be rejected (Case 157)");
                                             }
                                         }
                                         
