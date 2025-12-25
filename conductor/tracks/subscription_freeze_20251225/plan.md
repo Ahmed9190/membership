@@ -11,7 +11,7 @@ This plan outlines the steps to implement the Command Handler layer and the Free
 - [x] Task: Define Domain Events for Freeze (84ce82e)
     - [x] Update `src/entities.rs` (or create `src/events.rs`)
     - [x] Define `SubscriptionFrozen` and `SlotsShifted` event structs
-- [ ] Task: Conductor - User Manual Verification 'Phase 1: Command and Event Definitions' (Protocol in workflow.md)
+- [x] Task: Conductor - User Manual Verification 'Phase 1: Command and Event Definitions' (Protocol in workflow.md)
 
 ## Phase 2: Command Handler Infrastructure
 *Goal: Set up the trait/abstraction for handling commands.*
@@ -19,7 +19,7 @@ This plan outlines the steps to implement the Command Handler layer and the Free
 - [x] Task: Define `CommandHandler` trait (6ad6c84)
     - [x] Define trait with `handle` method returning `Result`
     - [x] Ensure it supports async execution and database connections
-- [ ] Task: Conductor - User Manual Verification 'Phase 2: Command Handler Infrastructure' (Protocol in workflow.md)
+- [x] Task: Conductor - User Manual Verification 'Phase 2: Command Handler Infrastructure' (Protocol in workflow.md)
 
 ## Phase 3: Freeze Logic Implementation (TDD)
 *Goal: Implement the FreezeSubscriptionHandler with transactional logic.* [checkpoint: 3db4867]
