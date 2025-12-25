@@ -1,0 +1,42 @@
+# Plan: Unfreeze Subscription Workflow
+
+This plan outlines the steps to implement the unfreeze subscription workflow, including command handling, domain logic, and event generation.
+
+## Phase 1: Command and Event Definitions
+*Goal: Define the core data structures for unfreezing.*
+
+- [x] Task: Define `UnfreezeSubscription` command struct (a8d7e52)
+    - [ ] Create/Update `src/commands.rs`
+    - [ ] Define struct with required fields (id, actor, reason, correlation)
+- [ ] Task: Define Domain Events for Unfreeze
+    - [ ] Update `src/events.rs`
+    - [ ] Define `SubscriptionUnfrozen` event struct
+    - [ ] Define `ExpirationDateRecalculated` event struct
+- [ ] Task: Conductor - User Manual Verification 'Phase 1: Command and Event Definitions' (Protocol in workflow.md)
+
+## Phase 2: Unfreeze Logic Implementation (TDD)
+*Goal: Implement the UnfreezeSubscriptionHandler with transactional logic and expiration extension.*
+
+- [ ] Task: Write failing tests for Unfreeze validation
+    - [ ] Test: Reject if subscription not found
+    - [ ] Test: Reject if status not FROZEN
+    - [ ] Test: Reject if permission denied
+- [ ] Task: Implement `UnfreezeSubscriptionHandler` validation
+    - [ ] Implement `handle` method skeleton
+    - [ ] Add basic validation checks
+- [ ] Task: Write failing integration test for Transactional Unfreeze
+    - [ ] Setup: Create frozen subscription with past `original_expiration`
+    - [ ] Action: Execute unfreeze command
+    - [ ] Assert: Status is ACTIVE
+    - [ ] Assert: `adjusted_expiration_date` extended by freeze duration
+    - [ ] Assert: Events persisted in `subscription_events` and `outbox`
+    - [ ] Assert: Slot restoration logic (if applicable/mocked for now)
+- [ ] Task: Implement Transactional Unfreeze Logic
+    - [ ] Start transaction
+    - [ ] Acquire lock
+    - [ ] Calculate freeze duration
+    - [ ] Update expiration date
+    - [ ] Update status and version
+    - [ ] Insert events
+    - [ ] Commit transaction
+- [ ] Task: Conductor - User Manual Verification 'Phase 2: Unfreeze Logic Implementation (TDD)' (Protocol in workflow.md)
