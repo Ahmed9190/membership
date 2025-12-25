@@ -3,7 +3,7 @@
 This plan outlines the steps to implement the Command Handler layer and the Freeze Subscription workflow.
 
 ## Phase 1: Command and Event Definitions
-*Goal: Define the core data structures for commands and events.*
+*Goal: Define the core data structures for commands and events.* [checkpoint: 9be0d00]
 
 - [x] Task: Define `FreezeSubscription` command struct (dbedb8c)
     - [x] Create `src/commands.rs` (or similar)
