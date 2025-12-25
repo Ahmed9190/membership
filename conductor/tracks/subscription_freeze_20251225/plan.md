@@ -31,18 +31,18 @@ This plan outlines the steps to implement the Command Handler layer and the Free
 - [x] Task: Implement `FreezeSubscriptionHandler` validation (2698871)
     - [x] Implement `handle` method skeleton
     - [x] Add basic validation checks
-- [ ] Task: Write failing integration test for Transactional Freeze
-    - [ ] Setup: Create active subscription and others in queue
-    - [ ] Action: Execute freeze command
-    - [ ] Assert: Status is FROZEN
-    - [ ] Assert: Events persisted in `subscription_events`
-    - [ ] Assert: Events persisted in `outbox`
-    - [ ] Assert: Slot indices for subsequent subs are decremented
-- [ ] Task: Implement Transactional Freeze Logic
-    - [ ] Start transaction
-    - [ ] Acquire lock
-    - [ ] Update status and version
-    - [ ] Perform slot shift query
-    - [ ] Insert events
-    - [ ] Commit transaction
+- [x] Task: Write failing integration test for Transactional Freeze (f9c0414)
+    - [x] Setup: Create active subscription and others in queue
+    - [x] Action: Execute freeze command
+    - [x] Assert: Status is FROZEN
+    - [x] Assert: Events persisted in `subscription_events`
+    - [x] Assert: Events persisted in `outbox`
+    - [x] Assert: Slot indices for subsequent subs are decremented
+- [x] Task: Implement Transactional Freeze Logic (f9c0414)
+    - [x] Start transaction
+    - [x] Acquire lock
+    - [x] Update status and version
+    - [x] Perform slot shift query
+    - [x] Insert events
+    - [x] Commit transaction
 - [ ] Task: Conductor - User Manual Verification 'Phase 3: Freeze Logic Implementation (TDD)' (Protocol in workflow.md)
