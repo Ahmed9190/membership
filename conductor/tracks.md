@@ -1,0 +1,8 @@
+# Project Tracks
+
+This file tracks all major tracks for the project. Each track has its own detailed plan in its respective folder.
+
+---
+
+## [ ] Track: Implement Core Subscription Data Model and State Machine in Rust
+*Link: [./conductor/tracks/core_state_machine_20251225/](./conductor/tracks/core_state_machine_20251225/)*
