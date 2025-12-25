@@ -17,7 +17,7 @@ This plan outlines the steps to implement the unfreeze subscription workflow, in
 ## Phase 2: Unfreeze Logic Implementation (TDD)
 *Goal: Implement the UnfreezeSubscriptionHandler with transactional logic and expiration extension.*
 
-- [ ] Task: Write failing tests for Unfreeze validation
+- [x] Task: Write failing tests for Unfreeze validation (8ee4b9d)
     - [ ] Test: Reject if subscription not found
     - [ ] Test: Reject if status not FROZEN
     - [ ] Test: Reject if permission denied
