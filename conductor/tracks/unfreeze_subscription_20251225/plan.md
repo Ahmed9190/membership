@@ -12,7 +12,7 @@ This plan outlines the steps to implement the unfreeze subscription workflow, in
     - [ ] Update `src/events.rs`
     - [ ] Define `SubscriptionUnfrozen` event struct
     - [ ] Define `ExpirationDateRecalculated` event struct
-- [ ] Task: Conductor - User Manual Verification 'Phase 1: Command and Event Definitions' (Protocol in workflow.md)
+- [x] Task: Conductor - User Manual Verification 'Phase 1: Command and Event Definitions' (bc083d7)
 
 ## Phase 2: Unfreeze Logic Implementation (TDD)
 *Goal: Implement the UnfreezeSubscriptionHandler with transactional logic and expiration extension.*

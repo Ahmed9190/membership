@@ -1,0 +1,8 @@
+{
+  "track_id": "unfreeze_subscription_20251225",
+  "type": "feature",
+  "status": "new",
+  "created_at": "2025-12-25T12:00:00Z",
+  "updated_at": "2025-12-25T12:00:00Z",
+  "description": "Implement Unfreeze Subscription Workflow"
+}

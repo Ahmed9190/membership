@@ -4,5 +4,5 @@ This file tracks all major tracks for the project. Each track has its own detail
 
 ---
 
-## [~] Track: Implement Core Subscription Data Model and State Machine in Rust
-*Link: [./conductor/tracks/core_state_machine_20251225/](./conductor/tracks/core_state_machine_20251225/)*
+## [~] Track: Implement Unfreeze Subscription Workflow
+*Link: [./conductor/tracks/unfreeze_subscription_20251225/](./conductor/tracks/unfreeze_subscription_20251225/)*

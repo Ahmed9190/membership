@@ -292,6 +292,18 @@ States:
 - CANCELLED: Terminal state
 - SUSPENDED: Payment failure (different from freeze)
 - EXPIRED: Term ended without renewal
+- PENDING_OWNERSHIP_TRANSFER: Initialized transfer
+- OWNERSHIP_TRANSFERRING: In-flight transfer
+- OWNERSHIP_TRANSFERRED: Completed transfer
+- PENDING_SUSPENSION: Grace period before suspension
+- REACTIVATING: From cancelled/suspended back to active
+- PENDING_CANCELLATION: Scheduled cancellation
+- PAUSED: User-initiated pause
+- MIGRATED: Moved to different model
+- ARCHIVED: Soft-deleted for compliance
+- PENDING_DELETION: Hard delete requested
+- DISPUTED: Chargeback or fraud flag
+- ON_HOLD: Admin hold
 
 Valid Transitions:
 ACTIVE → PENDING_FREEZE → FROZEN
