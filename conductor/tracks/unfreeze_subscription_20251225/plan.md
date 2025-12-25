@@ -31,7 +31,7 @@ This plan outlines the steps to implement the unfreeze subscription workflow, in
     - [ ] Assert: `adjusted_expiration_date` extended by freeze duration
     - [ ] Assert: Events persisted in `subscription_events` and `outbox`
     - [ ] Assert: Slot restoration logic (if applicable/mocked for now)
-- [ ] Task: Implement Transactional Unfreeze Logic
+- [x] Task: Implement Transactional Unfreeze Logic (0809fb5)
     - [ ] Start transaction
     - [ ] Acquire lock
     - [ ] Calculate freeze duration
