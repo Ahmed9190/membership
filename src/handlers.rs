@@ -35,6 +35,11 @@ impl CommandHandler<FreezeSubscription> for FreezeSubscriptionHandler {
              return Err(sqlx::Error::Protocol(format!("Subscription {} is not active", sub.id).into()));
         }
 
+        // Permission check
+        if sub.owner_id != command.actor_id {
+             return Err(sqlx::Error::Protocol("Permission denied".into()));
+        }
+
         let queue_id = sub.queue_id;
         let current_slot = sub.slot_index.ok_or(sqlx::Error::Protocol("Active subscription has no slot".into()))?;
 

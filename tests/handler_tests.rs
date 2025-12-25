@@ -33,12 +33,13 @@ async fn create_subscription(pool: &PgPool, status: SubscriptionStatus) -> Subsc
 async fn create_subscription_with_details(
     pool: &PgPool,
     queue_id: Uuid,
+    owner_id: Uuid,
     slot_index: Option<i32>,
     status: SubscriptionStatus
 ) -> Subscription {
     let repo = PostgresSubscriptionRepository::new(pool.clone());
     let mut sub = Subscription::new(
-        Uuid::new_v4(),
+        owner_id,
         queue_id,
         Utc::now() + chrono::Duration::days(30),
     );
@@ -88,6 +89,26 @@ async fn test_freeze_subscription_not_active() {
 }
 
 #[tokio::test]
+async fn test_freeze_subscription_permission_denied() {
+    let pool = setup_pool().await;
+    let handler = FreezeSubscriptionHandler;
+    
+    let sub = create_subscription(&pool, SubscriptionStatus::Active).await;
+    let wrong_actor = Uuid::new_v4();
+
+    let command = FreezeSubscription::new(
+        sub.id,
+        wrong_actor,
+        "Malicious freeze".to_string(),
+        Uuid::new_v4(),
+    );
+
+    let result = handler.handle(command, &pool).await;
+
+    assert!(result.is_err(), "Expected error for permission denied");
+}
+
+#[tokio::test]
 async fn test_freeze_subscription_transactional() {
     let pool = setup_pool().await;
     let handler = FreezeSubscriptionHandler;
@@ -98,11 +119,11 @@ async fn test_freeze_subscription_transactional() {
     
     // Setup: Create 3 subscriptions in a queue
     // Sub 1: Active, Slot 1 (Target to freeze)
-    let sub1 = create_subscription_with_details(&pool, queue_id, Some(1), SubscriptionStatus::Active).await;
+    let sub1 = create_subscription_with_details(&pool, queue_id, owner_id, Some(1), SubscriptionStatus::Active).await;
     // Sub 2: Active, Slot 2
-    let sub2 = create_subscription_with_details(&pool, queue_id, Some(2), SubscriptionStatus::Active).await;
+    let sub2 = create_subscription_with_details(&pool, queue_id, owner_id, Some(2), SubscriptionStatus::Active).await;
     // Sub 3: Active, Slot 3
-    let sub3 = create_subscription_with_details(&pool, queue_id, Some(3), SubscriptionStatus::Active).await;
+    let sub3 = create_subscription_with_details(&pool, queue_id, owner_id, Some(3), SubscriptionStatus::Active).await;
 
     let command = FreezeSubscription::new(
         sub1.id,
