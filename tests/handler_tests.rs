@@ -1,5 +1,5 @@
-use membership::commands::FreezeSubscription;
-use membership::handlers::{CommandHandler, FreezeSubscriptionHandler};
+use membership::commands::{FreezeSubscription, UnfreezeSubscription};
+use membership::handlers::{CommandHandler, FreezeSubscriptionHandler, UnfreezeSubscriptionHandler};
 use membership::entities::{Subscription, SubscriptionStatus};
 use membership::repository::{PostgresSubscriptionRepository, SubscriptionRepository};
 use sqlx::PgPool;
@@ -18,8 +18,6 @@ async fn create_subscription(pool: &PgPool, status: SubscriptionStatus) -> Subsc
         Uuid::new_v4(),
         Utc::now() + chrono::Duration::days(30),
     );
-    // Force status if needed (default is Active, but let's be explicit if we can, 
-    // though Subscription::new sets it to Active. We might need to update it for other statuses)
     if status != SubscriptionStatus::Active {
         let mut sub = sub;
         sub.status = status;
@@ -47,6 +45,128 @@ async fn create_subscription_with_details(
     sub.slot_index = slot_index;
     repo.save(&sub).await.expect("Failed to save subscription");
     sub
+}
+
+#[tokio::test]
+async fn test_unfreeze_subscription_not_found() {
+    let pool = setup_pool().await;
+    let handler = UnfreezeSubscriptionHandler;
+    
+    let command = UnfreezeSubscription::new(
+        Uuid::new_v4(),
+        Uuid::new_v4(),
+        "Test reason".to_string(),
+        Uuid::new_v4(),
+    );
+
+    let result = handler.handle(command, &pool).await;
+
+    assert!(result.is_err());
+}
+
+#[tokio::test]
+async fn test_unfreeze_subscription_not_frozen() {
+    let pool = setup_pool().await;
+    let handler = UnfreezeSubscriptionHandler;
+    
+    // Create an active subscription
+    let sub = create_subscription(&pool, SubscriptionStatus::Active).await;
+
+    let command = UnfreezeSubscription::new(
+        sub.id,
+        sub.owner_id,
+        "Test reason".to_string(),
+        Uuid::new_v4(),
+    );
+
+    let result = handler.handle(command, &pool).await;
+
+    assert!(result.is_err());
+}
+
+#[tokio::test]
+async fn test_unfreeze_subscription_permission_denied() {
+    let pool = setup_pool().await;
+    let handler = UnfreezeSubscriptionHandler;
+    
+    let sub = create_subscription(&pool, SubscriptionStatus::Frozen).await;
+    let wrong_actor = Uuid::new_v4();
+
+    let command = UnfreezeSubscription::new(
+        sub.id,
+        wrong_actor,
+        "Malicious unfreeze".to_string(),
+        Uuid::new_v4(),
+    );
+
+    let result = handler.handle(command, &pool).await;
+
+    assert!(result.is_err());
+}
+
+#[tokio::test]
+async fn test_unfreeze_subscription_transactional() {
+    let pool = setup_pool().await;
+    let handler = UnfreezeSubscriptionHandler;
+    let repo = PostgresSubscriptionRepository::new(pool.clone());
+    
+    let queue_id = Uuid::new_v4();
+    let owner_id = Uuid::new_v4();
+    
+    // Setup: Create a frozen subscription
+    let mut sub = create_subscription_with_details(
+        &pool, 
+        queue_id, 
+        owner_id, 
+        Some(1), 
+        SubscriptionStatus::Frozen
+    ).await;
+    
+    // Set a known original expiration (e.g. 30 days ago)
+    let original_expiration = Utc::now() - chrono::Duration::days(30);
+    sub.original_expiration_date = original_expiration;
+    sub.adjusted_expiration_date = original_expiration;
+    repo.save(&sub).await.unwrap();
+
+    // Create a frozen event 30 days ago to simulate duration
+    let frozen_at = Utc::now() - chrono::Duration::days(30);
+    sqlx::query(
+        "INSERT INTO subscription_events (event_id, aggregate_id, event_type, event_data, event_version, occurred_at) VALUES ($1, $2, $3, $4, $5, $6)"
+    )
+    .bind(Uuid::new_v4())
+    .bind(sub.id)
+    .bind("SubscriptionFrozen")
+    .bind(serde_json::json!({"frozen_at": frozen_at}))
+    .bind(1)
+    .bind(frozen_at)
+    .execute(&pool).await.unwrap();
+
+    let command = UnfreezeSubscription::new(
+        sub.id,
+        owner_id,
+        "Back from vacation".to_string(),
+        Uuid::new_v4(),
+    );
+
+    // Action: Execute unfreeze command
+    handler.handle(command.clone(), &pool).await.expect("Unfreeze command failed");
+
+    // Assert: Status is ACTIVE
+    let updated_sub = repo.find_by_id(sub.id).await.unwrap().unwrap();
+    assert_eq!(updated_sub.status, SubscriptionStatus::Active);
+
+    // Assert: adjusted_expiration_date extended by ~30 days
+    // original_expiration + 30 days should be around now
+    let diff = updated_sub.adjusted_expiration_date - Utc::now();
+    assert!(diff.num_minutes().abs() < 5, "Expiration should be shifted by freeze duration");
+
+    // Assert: Events persisted
+    let events = sqlx::query("SELECT event_type FROM subscription_events WHERE aggregate_id = $1 AND event_type = 'SubscriptionUnfrozen'")
+        .bind(sub.id)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert!(!events.is_empty(), "Should have SubscriptionUnfrozen event");
 }
 
 #[tokio::test]
@@ -149,29 +269,32 @@ async fn test_freeze_subscription_transactional() {
     assert_eq!(updated_sub3.slot_index, Some(2));
     
     // Assert: Events persisted in `subscription_events`
-    let events = sqlx::query!("SELECT * FROM subscription_events WHERE aggregate_id = $1", sub1.id)
+    let events = sqlx::query("SELECT event_type FROM subscription_events WHERE aggregate_id = $1")
+        .bind(sub1.id)
         .fetch_all(&pool)
         .await
         .unwrap();
     assert!(!events.is_empty(), "Should have events for sub1");
-    assert!(events.iter().any(|e| e.event_type == "SubscriptionFrozen"));
+    assert!(events.iter().any(|e| {
+        use sqlx::Row;
+        let event_type: String = e.get("event_type");
+        event_type == "SubscriptionFrozen"
+    }));
 
     // Assert: Events persisted in `outbox`
-    let outbox_entries = sqlx::query!("SELECT * FROM outbox WHERE event_type = $1", "SubscriptionFrozen")
+    let outbox_entries = sqlx::query("SELECT event_type FROM outbox WHERE event_type = $1")
+        .bind("SubscriptionFrozen")
         .fetch_all(&pool)
         .await
         .unwrap();
     
-    // Filter by our command's correlation id implies we need to check payload or link back, 
-    // but here we can just check if we find at least one that matches our event id.
-    // For simplicity, just check count > 0 and maybe payload contains reason
     assert!(!outbox_entries.is_empty(), "Outbox should contain SubscriptionFrozen event");
     
     // Assert SlotsShifted event (Queue aggregate)
-    let queue_events = sqlx::query!("SELECT * FROM subscription_events WHERE aggregate_id = $1 AND event_type = 'SlotsShifted'", queue_id)
+    let queue_events = sqlx::query("SELECT event_type FROM subscription_events WHERE aggregate_id = $1 AND event_type = 'SlotsShifted'")
+        .bind(queue_id)
         .fetch_all(&pool)
         .await
         .unwrap();
     assert!(!queue_events.is_empty(), "Should have SlotsShifted event for queue");
 }
-

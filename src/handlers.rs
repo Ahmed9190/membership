@@ -1,7 +1,7 @@
 use sqlx::Postgres;
 use sqlx::Pool;
 use uuid::Uuid;
-use crate::commands::FreezeSubscription;
+use crate::commands::{FreezeSubscription, UnfreezeSubscription};
 use crate::entities::{Subscription, SubscriptionStatus};
 
 pub trait CommandHandler<C> {
@@ -163,16 +163,33 @@ impl CommandHandler<FreezeSubscription> for FreezeSubscriptionHandler {
     }
 }
 
+pub struct UnfreezeSubscriptionHandler;
+
+impl CommandHandler<UnfreezeSubscription> for UnfreezeSubscriptionHandler {
+    type Output = ();
+
+    async fn handle(&self, _command: UnfreezeSubscription, _pool: &Pool<Postgres>) -> Result<Self::Output, sqlx::Error> {
+        Err(sqlx::Error::Protocol("Not implemented yet".into()))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::FreezeSubscription;
+    use crate::commands::{FreezeSubscription, UnfreezeSubscription};
 
     struct MockHandler;
 
     impl CommandHandler<FreezeSubscription> for MockHandler {
         type Output = ();
         async fn handle(&self, _command: FreezeSubscription, _pool: &Pool<Postgres>) -> Result<Self::Output, sqlx::Error> {
+            Ok(())
+        }
+    }
+
+    impl CommandHandler<UnfreezeSubscription> for MockHandler {
+        type Output = ();
+        async fn handle(&self, _command: UnfreezeSubscription, _pool: &Pool<Postgres>) -> Result<Self::Output, sqlx::Error> {
             Ok(())
         }
     }
