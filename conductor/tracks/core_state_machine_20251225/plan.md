@@ -14,7 +14,7 @@ This plan outlines the steps to implement the core subscription data model and s
     - [ ] Implement validation logic for `Subscription` fields
 - [x] Task: Conductor - User Manual Verification 'Phase 1: Domain Entities and Basic Structures' (Protocol in workflow.md) [checkpoint: PENDING]
 
-## Phase 2: State Transition Logic
+## Phase 2: State Transition Logic [checkpoint: 14c8f93]
 *Goal: Implement the state machine transition function and rules.*
 
 - [x] Task: Implement transition function skeleton and basic states (PENDING_COMMIT)
