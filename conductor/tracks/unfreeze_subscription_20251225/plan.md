@@ -21,7 +21,7 @@ This plan outlines the steps to implement the unfreeze subscription workflow, in
     - [ ] Test: Reject if subscription not found
     - [ ] Test: Reject if status not FROZEN
     - [ ] Test: Reject if permission denied
-- [ ] Task: Implement `UnfreezeSubscriptionHandler` validation
+- [x] Task: Implement `UnfreezeSubscriptionHandler` validation (0f13dc9)
     - [ ] Implement `handle` method skeleton
     - [ ] Add basic validation checks
 - [ ] Task: Write failing integration test for Transactional Unfreeze
