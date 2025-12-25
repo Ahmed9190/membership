@@ -16,21 +16,21 @@ This plan outlines the steps to implement the Command Handler layer and the Free
 ## Phase 2: Command Handler Infrastructure
 *Goal: Set up the trait/abstraction for handling commands.*
 
-- [ ] Task: Define `CommandHandler` trait
-    - [ ] Define trait with `handle` method returning `Result`
-    - [ ] Ensure it supports async execution and database connections
+- [x] Task: Define `CommandHandler` trait (6ad6c84)
+    - [x] Define trait with `handle` method returning `Result`
+    - [x] Ensure it supports async execution and database connections
 - [ ] Task: Conductor - User Manual Verification 'Phase 2: Command Handler Infrastructure' (Protocol in workflow.md)
 
 ## Phase 3: Freeze Logic Implementation (TDD)
 *Goal: Implement the FreezeSubscriptionHandler with transactional logic.*
 
-- [ ] Task: Write failing tests for Freeze validation
-    - [ ] Test: Reject if subscription not found
-    - [ ] Test: Reject if status not ACTIVE
-    - [ ] Test: Reject if permission denied (mock/stub)
-- [ ] Task: Implement `FreezeSubscriptionHandler` validation
-    - [ ] Implement `handle` method skeleton
-    - [ ] Add basic validation checks
+- [x] Task: Write failing tests for Freeze validation (2698871)
+    - [x] Test: Reject if subscription not found
+    - [x] Test: Reject if status not ACTIVE
+    - [x] Test: Reject if permission denied (mock/stub)
+- [x] Task: Implement `FreezeSubscriptionHandler` validation (2698871)
+    - [x] Implement `handle` method skeleton
+    - [x] Add basic validation checks
 - [ ] Task: Write failing integration test for Transactional Freeze
     - [ ] Setup: Create active subscription and others in queue
     - [ ] Action: Execute freeze command
