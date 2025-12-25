@@ -26,8 +26,8 @@ This plan outlines the steps to implement the core subscription data model and s
 - [x] Task: Implement invalid transition rejection (PENDING_COMMIT)
     - [ ] Write failing tests for illegal transitions (e.g., Cancelled -> Active)
     - [ ] Ensure `transition` returns errors for invalid moves
-- [~] Task: Validate against Comprehensive Test Cases
-    - [ ] Review `conductor/comprehensive_test_cases.md` and ensure all "Core Entity States" are represented.
-    - [ ] Write unit tests for "Category 11: State Machine and Invariant Violations" scenarios.
-    - [ ] Verify that invalid transitions (e.g., Cancelled -> Frozen) are rejected as per test case #155.
+- [x] Task: Validate against Comprehensive Test Cases (82f490e)
+    - [x] Review `conductor/comprehensive_test_cases.md` and ensure all "Core Entity States" are represented.
+    - [x] Write unit tests for "Category 11: State Machine and Invariant Violations" scenarios.
+    - [x] Verify that invalid transitions (e.g., Cancelled -> Frozen) are rejected as per test case #155.
 - [ ] Task: Conductor - User Manual Verification 'Phase 2: State Transition Logic' (Protocol in workflow.md)
