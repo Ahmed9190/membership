@@ -1,1 +1,0 @@
-ALTER TABLE subscription_events DROP CONSTRAINT subscription_events_aggregate_id_fkey;

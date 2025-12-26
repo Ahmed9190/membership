@@ -1,5 +1,4 @@
-pub mod entities;
-pub mod repository;
-pub mod commands;
-pub mod events;
-pub mod handlers;
+pub mod api;
+pub mod application;
+pub mod domain;
+pub mod infrastructure;

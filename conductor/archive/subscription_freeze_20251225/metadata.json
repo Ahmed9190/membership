@@ -1,8 +1,0 @@
-{
-  "track_id": "subscription_freeze_20251225",
-  "type": "feature",
-  "status": "new",
-  "created_at": "2025-12-25T14:45:00Z",
-  "updated_at": "2025-12-25T14:45:00Z",
-  "description": "Implement the core logic for the Subscription Freeze workflow and Command Handler layer."
-}

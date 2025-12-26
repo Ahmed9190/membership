@@ -1,23 +1,28 @@
 # Initial Concept
+
 A robust membership management system built in Rust.
 
 # Product Guide
 
 ## Vision
+
 To provide a secure, performant, and reliable backend system for managing user memberships, authentication, and authorization states.
 
 ## Target Audience
+
 - Developers integrating membership functionality into their applications.
 - End-users managing their own subscription/membership status.
 - Administrators overseeing user bases.
 
 ## Core Goals
+
 - **Security:** Ensure user data and authentication tokens are handled securely.
 - **Performance:** Leverage Rust for low-latency responses.
 - **Maintainability:** comprehensive type safety and clean architecture.
 
 ## Validation Source of Truth
-**CRITICAL:** All implementations must pass the relevant test cases defined in [conductor/comprehensive_test_cases.md](./comprehensive_test_cases.md). This document contains the definitive list of edge cases, race conditions, and failure scenarios that must be handled.
+
+**CRITICAL:** All implementations must pass the relevant test cases defined in [membership/comprehensive_test_cases.md](./comprehensive_test_cases.md). This document contains the definitive list of edge cases, race conditions, and failure scenarios that must be handled.
 
 ## Key Features
 
@@ -37,6 +42,7 @@ This architecture guide provides a comprehensive blueprint for building a highly
 ## System Goals and Requirements
 
 ### Primary Objectives
+
 - **Consistency**: Strong ACID guarantees for subscription state, ownership, and slot positions
 - **Scalability**: Handle high-volume concurrent operations across thousands of subscriptions
 - **Auditability**: Complete, immutable history of all state changes with causal chain tracking
@@ -44,6 +50,7 @@ This architecture guide provides a comprehensive blueprint for building a highly
 - **Reliability**: Graceful handling of partial failures with compensating transactions
 
 ### Core Invariants
+
 1. No duplicate slot indices within a queue
 2. No orphaned subscriptions (every subscription has valid owner)
 3. Slot sequences have no permanent gaps (temporary gaps during transitions allowed)
@@ -106,6 +113,7 @@ This architecture guide provides a comprehensive blueprint for building a highly
 ### Core Tables
 
 #### 1. subscriptions (Current State)
+
 ```sql
 CREATE TABLE subscriptions (
     id UUID PRIMARY KEY,
@@ -132,6 +140,7 @@ CREATE INDEX idx_subscription_queue_slot ON subscriptions(queue_id, slot_index);
 ```
 
 #### 2. subscription_events (Event Store)
+
 ```sql
 CREATE TABLE subscription_events (
     event_id UUID PRIMARY KEY,
@@ -156,6 +165,7 @@ CREATE INDEX idx_events_correlation ON subscription_events(correlation_id);
 ```
 
 #### 3. slot_queue_state (Materialized View)
+
 ```sql
 CREATE TABLE slot_queue_state (
     queue_id UUID NOT NULL,
@@ -168,6 +178,7 @@ CREATE TABLE slot_queue_state (
 ```
 
 #### 4. outbox (Transactional Outbox Pattern)
+
 ```sql
 CREATE TABLE outbox (
     id UUID PRIMARY KEY,
@@ -181,11 +192,12 @@ CREATE TABLE outbox (
     status VARCHAR(20) DEFAULT 'pending'  -- pending, processing, completed, failed
 );
 
-CREATE INDEX idx_outbox_pending ON outbox(status, created_at) 
+CREATE INDEX idx_outbox_pending ON outbox(status, created_at)
     WHERE status = 'pending';
 ```
 
 #### 5. ownership_transfers (Tracking Transfer State)
+
 ```sql
 CREATE TABLE ownership_transfers (
     id UUID PRIMARY KEY,
@@ -207,6 +219,7 @@ CREATE INDEX idx_transfers_status ON ownership_transfers(status);
 ### Event Types and Schemas
 
 #### Freeze Events
+
 ```json
 {
   "SubscriptionFrozen": {
@@ -217,17 +230,15 @@ CREATE INDEX idx_transfers_status ON ownership_transfers(status);
     "original_slot_index": "integer",
     "billing_cycle_position": "partial|start|end"
   },
-  
+
   "SlotsShifted": {
     "queue_id": "uuid",
-    "affected_subscriptions": [
-      {"subscription_id": "uuid", "old_slot": 5, "new_slot": 4}
-    ],
+    "affected_subscriptions": [{ "subscription_id": "uuid", "old_slot": 5, "new_slot": 4 }],
     "shift_direction": "left|right",
     "shift_amount": "integer",
     "triggered_by_event": "uuid"
   },
-  
+
   "SubscriptionUnfrozen": {
     "subscription_id": "uuid",
     "unfrozen_at": "timestamp",
@@ -239,6 +250,7 @@ CREATE INDEX idx_transfers_status ON ownership_transfers(status);
 ```
 
 #### Ownership Transfer Events
+
 ```json
 {
   "OwnershipTransferInitiated": {
@@ -248,7 +260,7 @@ CREATE INDEX idx_transfers_status ON ownership_transfers(status);
     "initiated_at": "timestamp",
     "requires_acceptance": "boolean"
   },
-  
+
   "OwnershipTransferred": {
     "subscription_id": "uuid",
     "from_owner": "uuid",
@@ -265,6 +277,7 @@ CREATE INDEX idx_transfers_status ON ownership_transfers(status);
 ```
 
 #### Expiration Events
+
 ```json
 {
   "ExpirationDateRecalculated": {
@@ -322,6 +335,7 @@ TRANSFERRING → FROZEN (must complete transfer first)
 ```
 
 ### State Validation Rules
+
 ```typescript
 interface StateTransitionRule {
   from: SubscriptionState;
@@ -332,20 +346,11 @@ interface StateTransitionRule {
 }
 
 const FREEZE_RULE: StateTransitionRule = {
-  from: 'ACTIVE',
-  to: 'FROZEN',
-  preconditions: [
-    'subscription.status === ACTIVE',
-    'subscription.has_no_pending_operations',
-    'billing_cycle_allows_freeze'
-  ],
-  effects: [
-    'stop_billing',
-    'shift_slots_left',
-    'update_expiration_date',
-    'suspend_services'
-  ],
-  events: ['SubscriptionFrozen', 'SlotsShifted', 'ExpirationDateRecalculated']
+  from: "ACTIVE",
+  to: "FROZEN",
+  preconditions: ["subscription.status === ACTIVE", "subscription.has_no_pending_operations", "billing_cycle_allows_freeze"],
+  effects: ["stop_billing", "shift_slots_left", "update_expiration_date", "suspend_services"],
+  events: ["SubscriptionFrozen", "SlotsShifted", "ExpirationDateRecalculated"],
 };
 ```
 
@@ -354,189 +359,185 @@ const FREEZE_RULE: StateTransitionRule = {
 ### 1. Freeze Subscription Workflow
 
 #### Phase 1: Command Validation (API Layer)
+
 ```typescript
 async function freezeSubscription(subscriptionId: UUID, actorId: UUID, reason: string) {
   // 1. Rate limiting check
-  await rateLimiter.checkLimit(actorId, 'freeze', maxFreezesPerHour);
-  
+  await rateLimiter.checkLimit(actorId, "freeze", maxFreezesPerHour);
+
   // 2. Permission validation
-  await authService.validatePermission(actorId, subscriptionId, 'freeze');
-  
+  await authService.validatePermission(actorId, subscriptionId, "freeze");
+
   // 3. Business rule validation
   const subscription = await subscriptionRepo.findById(subscriptionId);
   if (!canFreeze(subscription)) {
-    throw new InvalidOperationError('Subscription cannot be frozen in current state');
+    throw new InvalidOperationError("Subscription cannot be frozen in current state");
   }
-  
+
   // 4. Generate correlation ID for operation tracking
   const correlationId = generateUUID();
-  
+
   // 5. Dispatch command to handler
   return await commandHandler.handle({
-    type: 'FreezeSubscription',
+    type: "FreezeSubscription",
     subscriptionId,
     actorId,
     reason,
-    correlationId
+    correlationId,
   });
 }
 ```
 
 #### Phase 2: Transactional Command Execution (Consistency Core)
+
 ```typescript
 async function handleFreezeCommand(command: FreezeSubscriptionCommand) {
   return await db.transaction(async (trx) => {
     // 1. Acquire pessimistic lock
-    const subscription = await trx('subscriptions')
-      .where('id', command.subscriptionId)
-      .forUpdate()
-      .first();
-    
+    const subscription = await trx("subscriptions").where("id", command.subscriptionId).forUpdate().first();
+
     // 2. Validate state (double-check within transaction)
-    if (subscription.status !== 'ACTIVE') {
-      throw new ConcurrencyError('Subscription state changed');
+    if (subscription.status !== "ACTIVE") {
+      throw new ConcurrencyError("Subscription state changed");
     }
-    
+
     // 3. Calculate slot shifts
-    const affectedSubscriptions = await trx('subscriptions')
-      .where('queue_id', subscription.queue_id)
-      .where('slot_index', '>', subscription.slot_index)
+    const affectedSubscriptions = await trx("subscriptions")
+      .where("queue_id", subscription.queue_id)
+      .where("slot_index", ">", subscription.slot_index)
       .forUpdate()
       .select();
-    
+
     // 4. Generate domain events
     const events = [
       {
         event_id: generateUUID(),
         aggregate_id: subscription.id,
-        event_type: 'SubscriptionFrozen',
+        event_type: "SubscriptionFrozen",
         event_data: {
           frozen_at: new Date(),
           frozen_by: command.actorId,
           reason: command.reason,
-          original_slot_index: subscription.slot_index
+          original_slot_index: subscription.slot_index,
         },
         event_version: subscription.version + 1,
-        correlation_id: command.correlationId
-      }
+        correlation_id: command.correlationId,
+      },
     ];
-    
+
     // Add slot shift events
     if (affectedSubscriptions.length > 0) {
       events.push({
         event_id: generateUUID(),
         aggregate_id: subscription.queue_id,
-        aggregate_type: 'Queue',
-        event_type: 'SlotsShifted',
+        aggregate_type: "Queue",
+        event_type: "SlotsShifted",
         event_data: {
-          affected_subscriptions: affectedSubscriptions.map(s => ({
+          affected_subscriptions: affectedSubscriptions.map((s) => ({
             subscription_id: s.id,
             old_slot: s.slot_index,
-            new_slot: s.slot_index - 1
+            new_slot: s.slot_index - 1,
           })),
-          shift_direction: 'left',
-          shift_amount: 1
+          shift_direction: "left",
+          shift_amount: 1,
         },
         event_version: 1,
         correlation_id: command.correlationId,
-        causation_id: events[0].event_id
+        causation_id: events[0].event_id,
       });
     }
-    
+
     // 5. Update subscription state
-    await trx('subscriptions')
-      .where('id', subscription.id)
+    await trx("subscriptions")
+      .where("id", subscription.id)
       .update({
-        status: 'FROZEN',
+        status: "FROZEN",
         version: subscription.version + 1,
         last_modified_at: new Date(),
-        last_modified_by: command.actorId
+        last_modified_by: command.actorId,
       });
-    
+
     // 6. Shift slots (atomic batch update with version check)
     if (affectedSubscriptions.length > 0) {
-      await trx('subscriptions')
-        .where('queue_id', subscription.queue_id)
-        .where('slot_index', '>', subscription.slot_index)
-        .decrement('slot_index', 1);
+      await trx("subscriptions").where("queue_id", subscription.queue_id).where("slot_index", ">", subscription.slot_index).decrement("slot_index", 1);
     }
-    
+
     // 7. Persist events to event store
-    await trx('subscription_events').insert(events);
-    
+    await trx("subscription_events").insert(events);
+
     // 8. Write to outbox for async processing
-    await trx('outbox').insert(
-      events.map(e => ({
+    await trx("outbox").insert(
+      events.map((e) => ({
         id: generateUUID(),
         event_id: e.event_id,
         event_type: e.event_type,
         payload: e,
-        status: 'pending'
+        status: "pending",
       }))
     );
-    
+
     // 9. Update queue metadata
-    await trx('slot_queue_state')
-      .where('queue_id', subscription.queue_id)
+    await trx("slot_queue_state")
+      .where("queue_id", subscription.queue_id)
       .update({
         last_shift_at: new Date(),
-        version: trx.raw('version + 1')
+        version: trx.raw("version + 1"),
       });
-    
+
     // Transaction commits here - all or nothing
     return {
       success: true,
       subscriptionId: subscription.id,
       correlationId: command.correlationId,
-      events: events.map(e => e.event_id)
+      events: events.map((e) => e.event_id),
     };
   });
 }
 ```
 
 #### Phase 3: Saga Orchestration (Async Side Effects)
+
 ```typescript
 // Temporal workflow definition
 async function freezeSubscriptionSaga(context: WorkflowContext) {
   const { subscriptionId, correlationId } = context;
-  
+
   try {
     // Step 1: Update billing service (cancel pending charges)
     await activities.updateBillingService({
       subscriptionId,
-      action: 'cancel_pending_charges',
-      reason: 'subscription_frozen'
+      action: "cancel_pending_charges",
+      reason: "subscription_frozen",
     });
-    
+
     // Step 2: Update access control (revoke API keys, suspend services)
     await activities.updateAccessControl({
       subscriptionId,
-      action: 'suspend_access'
+      action: "suspend_access",
     });
-    
+
     // Step 3: Send notifications (parallel execution)
     await Promise.all([
       activities.sendEmailNotification({
         subscriptionId,
-        template: 'subscription_frozen',
-        correlationId
+        template: "subscription_frozen",
+        correlationId,
       }),
       activities.sendWebhook({
         subscriptionId,
-        event: 'subscription.frozen',
-        correlationId
-      })
+        event: "subscription.frozen",
+        correlationId,
+      }),
     ]);
-    
+
     // Step 4: Update analytics/reporting
     await activities.updateAnalytics({
       subscriptionId,
-      event: 'frozen',
-      timestamp: new Date()
+      event: "frozen",
+      timestamp: new Date(),
     });
-    
+
     return { success: true };
-    
   } catch (error) {
     // Compensation logic
     await compensateFreezeOperation(subscriptionId, correlationId, error);
@@ -544,40 +545,36 @@ async function freezeSubscriptionSaga(context: WorkflowContext) {
   }
 }
 
-async function compensateFreezeOperation(
-  subscriptionId: UUID, 
-  correlationId: UUID,
-  error: Error
-) {
+async function compensateFreezeOperation(subscriptionId: UUID, correlationId: UUID, error: Error) {
   // Write compensating event
   await db.transaction(async (trx) => {
     const compensationEvent = {
       event_id: generateUUID(),
       aggregate_id: subscriptionId,
-      event_type: 'FreezeCompensationInitiated',
+      event_type: "FreezeCompensationInitiated",
       event_data: {
         original_correlation_id: correlationId,
         compensation_reason: error.message,
-        compensated_at: new Date()
+        compensated_at: new Date(),
       },
-      correlation_id: generateUUID()  // new correlation for compensation
+      correlation_id: generateUUID(), // new correlation for compensation
     };
-    
-    await trx('subscription_events').insert(compensationEvent);
-    await trx('outbox').insert({
+
+    await trx("subscription_events").insert(compensationEvent);
+    await trx("outbox").insert({
       id: generateUUID(),
       event_id: compensationEvent.event_id,
       event_type: compensationEvent.event_type,
       payload: compensationEvent,
-      status: 'pending'
+      status: "pending",
     });
   });
-  
+
   // Trigger unfreeze workflow to rollback
   await unfreezeSubscriptionSaga({
     subscriptionId,
-    reason: 'compensation',
-    correlationId: compensationEvent.correlation_id
+    reason: "compensation",
+    correlationId: compensationEvent.correlation_id,
   });
 }
 ```
@@ -588,99 +585,90 @@ async function compensateFreezeOperation(
 async function handleUnfreezeCommand(command: UnfreezeSubscriptionCommand) {
   return await db.transaction(async (trx) => {
     // 1. Lock subscription
-    const subscription = await trx('subscriptions')
-      .where('id', command.subscriptionId)
-      .forUpdate()
-      .first();
-    
-    if (subscription.status !== 'FROZEN') {
-      throw new InvalidOperationError('Subscription is not frozen');
+    const subscription = await trx("subscriptions").where("id", command.subscriptionId).forUpdate().first();
+
+    if (subscription.status !== "FROZEN") {
+      throw new InvalidOperationError("Subscription is not frozen");
     }
-    
+
     // 2. Calculate freeze duration from events
-    const freezeEvents = await trx('subscription_events')
-      .where('aggregate_id', subscription.id)
-      .whereIn('event_type', ['SubscriptionFrozen', 'SubscriptionUnfrozen'])
-      .orderBy('event_version', 'asc')
+    const freezeEvents = await trx("subscription_events")
+      .where("aggregate_id", subscription.id)
+      .whereIn("event_type", ["SubscriptionFrozen", "SubscriptionUnfrozen"])
+      .orderBy("event_version", "asc")
       .select();
-    
+
     const currentFreezeDuration = calculateFreezeDuration(freezeEvents);
-    
+
     // 3. Determine reinsertion slot (policy-based)
     const reinsertSlot = await determineReinsertSlot(
       trx,
       subscription,
-      command.policy  // 'original' | 'end_of_queue' | 'computed'
+      command.policy // 'original' | 'end_of_queue' | 'computed'
     );
-    
+
     // 4. Shift slots to make room (if needed)
-    if (command.policy === 'original' || command.policy === 'computed') {
-      await trx('subscriptions')
-        .where('queue_id', subscription.queue_id)
-        .where('slot_index', '>=', reinsertSlot)
-        .increment('slot_index', 1);
+    if (command.policy === "original" || command.policy === "computed") {
+      await trx("subscriptions").where("queue_id", subscription.queue_id).where("slot_index", ">=", reinsertSlot).increment("slot_index", 1);
     }
-    
+
     // 5. Calculate new expiration date
-    const newExpirationDate = new Date(
-      subscription.original_expiration_date.getTime() + 
-      currentFreezeDuration.getTime()
-    );
-    
+    const newExpirationDate = new Date(subscription.original_expiration_date.getTime() + currentFreezeDuration.getTime());
+
     // 6. Generate events
     const unfreezeEvent = {
       event_id: generateUUID(),
       aggregate_id: subscription.id,
-      event_type: 'SubscriptionUnfrozen',
+      event_type: "SubscriptionUnfrozen",
       event_data: {
         unfrozen_at: new Date(),
         frozen_duration: currentFreezeDuration,
         reinsert_slot_index: reinsertSlot,
-        expiration_extended_by: currentFreezeDuration
+        expiration_extended_by: currentFreezeDuration,
       },
       event_version: subscription.version + 1,
-      correlation_id: command.correlationId
+      correlation_id: command.correlationId,
     };
-    
+
     const expirationEvent = {
       event_id: generateUUID(),
       aggregate_id: subscription.id,
-      event_type: 'ExpirationDateRecalculated',
+      event_type: "ExpirationDateRecalculated",
       event_data: {
         old_expiration: subscription.adjusted_expiration_date,
         new_expiration: newExpirationDate,
-        reason: 'unfreeze',
-        freeze_duration_added: currentFreezeDuration
+        reason: "unfreeze",
+        freeze_duration_added: currentFreezeDuration,
       },
       event_version: subscription.version + 2,
       correlation_id: command.correlationId,
-      causation_id: unfreezeEvent.event_id
+      causation_id: unfreezeEvent.event_id,
     };
-    
+
     // 7. Update subscription
-    await trx('subscriptions')
-      .where('id', subscription.id)
+    await trx("subscriptions")
+      .where("id", subscription.id)
       .update({
-        status: 'ACTIVE',
+        status: "ACTIVE",
         slot_index: reinsertSlot,
         adjusted_expiration_date: newExpirationDate,
-        total_freeze_duration: trx.raw(
-          `total_freeze_duration + interval '${currentFreezeDuration}'`
-        ),
+        total_freeze_duration: trx.raw(`total_freeze_duration + interval '${currentFreezeDuration}'`),
         version: subscription.version + 2,
-        last_modified_at: new Date()
+        last_modified_at: new Date(),
       });
-    
+
     // 8. Persist events and outbox
-    await trx('subscription_events').insert([unfreezeEvent, expirationEvent]);
-    await trx('outbox').insert([unfreezeEvent, expirationEvent].map(e => ({
-      id: generateUUID(),
-      event_id: e.event_id,
-      event_type: e.event_type,
-      payload: e,
-      status: 'pending'
-    })));
-    
+    await trx("subscription_events").insert([unfreezeEvent, expirationEvent]);
+    await trx("outbox").insert(
+      [unfreezeEvent, expirationEvent].map((e) => ({
+        id: generateUUID(),
+        event_id: e.event_id,
+        event_type: e.event_type,
+        payload: e,
+        status: "pending",
+      }))
+    );
+
     return { success: true, newExpirationDate, reinsertSlot };
   });
 }
@@ -688,22 +676,22 @@ async function handleUnfreezeCommand(command: UnfreezeSubscriptionCommand) {
 function calculateFreezeDuration(events: SubscriptionEvent[]): number {
   let totalDuration = 0;
   let lastFreezeStart = null;
-  
+
   for (const event of events) {
-    if (event.event_type === 'SubscriptionFrozen') {
+    if (event.event_type === "SubscriptionFrozen") {
       lastFreezeStart = new Date(event.event_data.frozen_at);
-    } else if (event.event_type === 'SubscriptionUnfrozen' && lastFreezeStart) {
+    } else if (event.event_type === "SubscriptionUnfrozen" && lastFreezeStart) {
       const freezeEnd = new Date(event.event_data.unfrozen_at);
       totalDuration += freezeEnd.getTime() - lastFreezeStart.getTime();
       lastFreezeStart = null;
     }
   }
-  
+
   // If currently frozen (no matching unfreeze), calculate duration till now
   if (lastFreezeStart) {
     totalDuration += Date.now() - lastFreezeStart.getTime();
   }
-  
+
   return totalDuration;
 }
 ```
@@ -714,71 +702,59 @@ function calculateFreezeDuration(events: SubscriptionEvent[]): number {
 async function handleTransferOwnershipCommand(command: TransferOwnershipCommand) {
   return await db.transaction(async (trx) => {
     // 1. Lock subscription
-    const subscription = await trx('subscriptions')
-      .where('id', command.subscriptionId)
-      .forUpdate()
-      .first();
-    
+    const subscription = await trx("subscriptions").where("id", command.subscriptionId).forUpdate().first();
+
     // 2. Validate current owner
     if (subscription.owner_id !== command.fromOwnerId) {
-      throw new AuthorizationError('Only current owner can initiate transfer');
+      throw new AuthorizationError("Only current owner can initiate transfer");
     }
-    
+
     // 3. Check for conflicting operations
-    const pendingTransfer = await trx('ownership_transfers')
-      .where('subscription_id', subscription.id)
-      .where('status', 'in_progress')
-      .first();
-    
+    const pendingTransfer = await trx("ownership_transfers").where("subscription_id", subscription.id).where("status", "in_progress").first();
+
     if (pendingTransfer) {
-      throw new ConcurrencyError('Transfer already in progress');
+      throw new ConcurrencyError("Transfer already in progress");
     }
-    
+
     // 4. Create transfer record
     const transfer = {
       id: generateUUID(),
       subscription_id: subscription.id,
       from_owner_id: command.fromOwnerId,
       to_owner_id: command.toOwnerId,
-      status: 'in_progress',
+      status: "in_progress",
       original_slot_index: subscription.slot_index,
-      initiated_at: new Date()
+      initiated_at: new Date(),
     };
-    
-    await trx('ownership_transfers').insert(transfer);
-    
+
+    await trx("ownership_transfers").insert(transfer);
+
     // 5. Determine slot reallocation strategy
     const oldQueueId = subscription.queue_id;
     const newQueueId = await getQueueIdForOwner(trx, command.toOwnerId);
-    
+
     let newSlotIndex: number;
-    
+
     if (command.preserveSlot && oldQueueId === newQueueId) {
       // Same queue, keep slot
       newSlotIndex = subscription.slot_index;
     } else {
       // Different queue or policy requires reallocation
-      
+
       // Remove from old queue and shift
-      await trx('subscriptions')
-        .where('queue_id', oldQueueId)
-        .where('slot_index', '>', subscription.slot_index)
-        .decrement('slot_index', 1);
-      
+      await trx("subscriptions").where("queue_id", oldQueueId).where("slot_index", ">", subscription.slot_index).decrement("slot_index", 1);
+
       // Find insertion point in new queue
-      const maxSlot = await trx('subscriptions')
-        .where('queue_id', newQueueId)
-        .max('slot_index as max')
-        .first();
-      
+      const maxSlot = await trx("subscriptions").where("queue_id", newQueueId).max("slot_index as max").first();
+
       newSlotIndex = (maxSlot?.max ?? 0) + 1;
     }
-    
+
     // 6. Generate events
     const transferEvent = {
       event_id: generateUUID(),
       aggregate_id: subscription.id,
-      event_type: 'OwnershipTransferred',
+      event_type: "OwnershipTransferred",
       event_data: {
         from_owner: command.fromOwnerId,
         to_owner: command.toOwnerId,
@@ -787,48 +763,46 @@ async function handleTransferOwnershipCommand(command: TransferOwnershipCommand)
         new_queue_id: newQueueId,
         slot_reallocation: {
           removed_from_slot: subscription.slot_index,
-          inserted_at_slot: newSlotIndex
-        }
+          inserted_at_slot: newSlotIndex,
+        },
       },
       event_version: subscription.version + 1,
-      correlation_id: command.correlationId
+      correlation_id: command.correlationId,
     };
-    
+
     // 7. Update subscription
-    await trx('subscriptions')
-      .where('id', subscription.id)
+    await trx("subscriptions")
+      .where("id", subscription.id)
       .update({
         owner_id: command.toOwnerId,
         queue_id: newQueueId,
         slot_index: newSlotIndex,
         version: subscription.version + 1,
-        last_modified_at: new Date()
+        last_modified_at: new Date(),
       });
-    
+
     // 8. Update transfer record
-    await trx('ownership_transfers')
-      .where('id', transfer.id)
-      .update({
-        status: 'completed',
-        completed_at: new Date(),
-        new_slot_index: newSlotIndex
-      });
-    
+    await trx("ownership_transfers").where("id", transfer.id).update({
+      status: "completed",
+      completed_at: new Date(),
+      new_slot_index: newSlotIndex,
+    });
+
     // 9. Persist events and outbox
-    await trx('subscription_events').insert(transferEvent);
-    await trx('outbox').insert({
+    await trx("subscription_events").insert(transferEvent);
+    await trx("outbox").insert({
       id: generateUUID(),
       event_id: transferEvent.event_id,
       event_type: transferEvent.event_type,
       payload: transferEvent,
-      status: 'pending'
+      status: "pending",
     });
-    
+
     return {
       success: true,
       transferId: transfer.id,
       newOwnerId: command.toOwnerId,
-      newSlotIndex
+      newSlotIndex,
     };
   });
 }
@@ -840,42 +814,34 @@ async function handleTransferOwnershipCommand(command: TransferOwnershipCommand)
 
 ```typescript
 class ExpirationCalculationService {
-  
-  async calculateAdjustedExpiration(
-    subscriptionId: UUID,
-    trx: Transaction
-  ): Promise<Date> {
+  async calculateAdjustedExpiration(subscriptionId: UUID, trx: Transaction): Promise<Date> {
     // 1. Get subscription base data
-    const subscription = await trx('subscriptions')
-      .where('id', subscriptionId)
-      .first();
-    
+    const subscription = await trx("subscriptions").where("id", subscriptionId).first();
+
     // 2. Get all freeze/unfreeze events
-    const freezeEvents = await trx('subscription_events')
-      .where('aggregate_id', subscriptionId)
-      .whereIn('event_type', ['SubscriptionFrozen', 'SubscriptionUnfrozen'])
-      .orderBy('event_version', 'asc')
+    const freezeEvents = await trx("subscription_events")
+      .where("aggregate_id", subscriptionId)
+      .whereIn("event_type", ["SubscriptionFrozen", "SubscriptionUnfrozen"])
+      .orderBy("event_version", "asc")
       .select();
-    
+
     // 3. Calculate total freeze duration
     const totalFreezeDuration = this.calculateTotalFreezeDuration(freezeEvents);
-    
+
     // 4. Add freeze duration to original expiration
-    const adjustedExpiration = new Date(
-      subscription.original_expiration_date.getTime() + totalFreezeDuration
-    );
-    
+    const adjustedExpiration = new Date(subscription.original_expiration_date.getTime() + totalFreezeDuration);
+
     return adjustedExpiration;
   }
-  
+
   private calculateTotalFreezeDuration(events: SubscriptionEvent[]): number {
     let totalMs = 0;
     let freezeStack: Date[] = [];
-    
+
     for (const event of events) {
-      if (event.event_type === 'SubscriptionFrozen') {
+      if (event.event_type === "SubscriptionFrozen") {
         freezeStack.push(new Date(event.event_data.frozen_at));
-      } else if (event.event_type === 'SubscriptionUnfrozen') {
+      } else if (event.event_type === "SubscriptionUnfrozen") {
         if (freezeStack.length > 0) {
           const freezeStart = freezeStack.pop()!;
           const freezeEnd = new Date(event.event_data.unfrozen_at);
@@ -883,56 +849,44 @@ class ExpirationCalculationService {
         }
       }
     }
-    
+
     // Handle currently frozen (unclosed freeze period)
     if (freezeStack.length > 0) {
       const freezeStart = freezeStack[0];
       totalMs += Date.now() - freezeStart.getTime();
     }
-    
+
     return totalMs;
   }
-  
-  async recalculateAndUpdate(
-    subscriptionId: UUID,
-    trx: Transaction,
-    correlationId: UUID
-  ): Promise<Date> {
-    const newExpiration = await this.calculateAdjustedExpiration(
-      subscriptionId,
-      trx
-    );
-    
-    const oldExpiration = await trx('subscriptions')
-      .where('id', subscriptionId)
-      .select('adjusted_expiration_date')
-      .first();
-    
+
+  async recalculateAndUpdate(subscriptionId: UUID, trx: Transaction, correlationId: UUID): Promise<Date> {
+    const newExpiration = await this.calculateAdjustedExpiration(subscriptionId, trx);
+
+    const oldExpiration = await trx("subscriptions").where("id", subscriptionId).select("adjusted_expiration_date").first();
+
     // Only update if changed
     if (oldExpiration.adjusted_expiration_date.getTime() !== newExpiration.getTime()) {
-      await trx('subscriptions')
-        .where('id', subscriptionId)
-        .update({
-          adjusted_expiration_date: newExpiration
-        });
-      
+      await trx("subscriptions").where("id", subscriptionId).update({
+        adjusted_expiration_date: newExpiration,
+      });
+
       // Generate expiration recalculated event
       const event = {
         event_id: generateUUID(),
         aggregate_id: subscriptionId,
-        event_type: 'ExpirationDateRecalculated',
+        event_type: "ExpirationDateRecalculated",
         event_data: {
           old_expiration: oldExpiration.adjusted_expiration_date,
           new_expiration: newExpiration,
-          reason: 'manual_recalculation',
-          calculated_at: new Date()
+          reason: "manual_recalculation",
+          calculated_at: new Date(),
         },
-        correlation_id: correlationId
+        correlation_id: correlationId,
       };
-      
-      await trx('subscription_events').insert(event);
+
+      await trx("subscription_events").insert(event);
     }
-    
+
     return newExpiration;
   }
 }
@@ -943,7 +897,7 @@ class ExpirationCalculationService {
 ```sql
 -- Materialized view for fast expiration queries
 CREATE MATERIALIZED VIEW subscription_expiration_view AS
-SELECT 
+SELECT
     s.id AS subscription_id,
     s.owner_id,
     s.status,
@@ -951,7 +905,7 @@ SELECT
     s.adjusted_expiration_date,
     s.total_freeze_duration,
     EXTRACT(EPOCH FROM (s.adjusted_expiration_date - NOW())) AS seconds_until_expiration,
-    CASE 
+    CASE
         WHEN s.adjusted_expiration_date < NOW() THEN 'expired'
         WHEN s.adjusted_expiration_date < NOW() + INTERVAL '7 days' THEN 'expiring_soon'
         ELSE 'active'
@@ -969,9 +923,9 @@ RETURNS void AS $$
 BEGIN
     -- Refresh only the affected row
     DELETE FROM subscription_expiration_view WHERE subscription_id = sub_id;
-    
+
     INSERT INTO subscription_expiration_view
-    SELECT 
+    SELECT
         s.id,
         s.owner_id,
         s.status,
@@ -979,7 +933,7 @@ BEGIN
         s.adjusted_expiration_date,
         s.total_freeze_duration,
         EXTRACT(EPOCH FROM (s.adjusted_expiration_date - NOW())),
-        CASE 
+        CASE
             WHEN s.adjusted_expiration_date < NOW() THEN 'expired'
             WHEN s.adjusted_expiration_date < NOW() + INTERVAL '7 days' THEN 'expiring_soon'
             ELSE 'active'
@@ -995,11 +949,10 @@ $$ LANGUAGE plpgsql;
 ```typescript
 // Fast query using materialized view
 async function getExpiringSubscriptions(daysAhead: number): Promise<Subscription[]> {
-  return await db('subscription_expiration_view')
-    .where('adjusted_expiration_date', '<=', 
-           db.raw(`NOW() + INTERVAL '${daysAhead} days'`))
-    .where('status', 'ACTIVE')
-    .orderBy('adjusted_expiration_date', 'asc')
+  return await db("subscription_expiration_view")
+    .where("adjusted_expiration_date", "<=", db.raw(`NOW() + INTERVAL '${daysAhead} days'`))
+    .where("status", "ACTIVE")
+    .orderBy("adjusted_expiration_date", "asc")
     .select();
 }
 
@@ -1016,15 +969,13 @@ async function getSubscriptionDetails(subscriptionId: UUID): Promise<Subscriptio
   // Check cache first
   const cached = await cache.get(`subscription:${subscriptionId}`);
   if (cached) return cached;
-  
+
   // Query from materialized view (fast, slightly stale)
-  const details = await db('subscription_expiration_view')
-    .where('subscription_id', subscriptionId)
-    .first();
-  
+  const details = await db("subscription_expiration_view").where("subscription_id", subscriptionId).first();
+
   // Cache for 5 minutes
   await cache.set(`subscription:${subscriptionId}`, details, 300);
-  
+
   return details;
 }
 ```
@@ -1038,92 +989,88 @@ class OutboxProcessor {
   private readonly batchSize = 100;
   private readonly maxRetries = 5;
   private readonly processingInterval = 1000; // 1 second
-  
+
   async start() {
     while (true) {
       try {
         await this.processBatch();
         await sleep(this.processingInterval);
       } catch (error) {
-        console.error('Outbox processor error:', error);
+        console.error("Outbox processor error:", error);
         await sleep(this.processingInterval * 5);
       }
     }
   }
-  
+
   private async processBatch() {
     // 1. Fetch pending messages with pessimistic lock
-    const messages = await db('outbox')
-      .where('status', 'pending')
-      .where('retry_count', '<', this.maxRetries)
-      .orderBy('created_at', 'asc')
+    const messages = await db("outbox")
+      .where("status", "pending")
+      .where("retry_count", "<", this.maxRetries)
+      .orderBy("created_at", "asc")
       .limit(this.batchSize)
       .forUpdate()
-      .skipLocked()  // Allow concurrent processors
+      .skipLocked() // Allow concurrent processors
       .select();
-    
+
     if (messages.length === 0) return;
-    
+
     // 2. Mark as processing
-    await db('outbox')
-      .whereIn('id', messages.map(m => m.id))
-      .update({ status: 'processing' });
-    
+    await db("outbox")
+      .whereIn(
+        "id",
+        messages.map((m) => m.id)
+      )
+      .update({ status: "processing" });
+
     // 3. Process each message
-    await Promise.allSettled(
-      messages.map(msg => this.processMessage(msg))
-    );
+    await Promise.allSettled(messages.map((msg) => this.processMessage(msg)));
   }
-  
+
   private async processMessage(message: OutboxMessage) {
     try {
       // Publish to message queue (Kafka, RabbitMQ, etc.)
       await messageQueue.publish(message.event_type, message.payload);
-      
+
       // Mark as completed
-      await db('outbox')
-        .where('id', message.id)
-        .update({
-          status: 'completed',
-          processed_at: new Date()
-        });
-        
+      await db("outbox").where("id", message.id).update({
+        status: "completed",
+        processed_at: new Date(),
+      });
     } catch (error) {
       // Increment retry count
-      await db('outbox')
-        .where('id', message.id)
+      await db("outbox")
+        .where("id", message.id)
         .update({
-          status: 'pending',
+          status: "pending",
           retry_count: message.retry_count + 1,
-          last_error: error.message
+          last_error: error.message,
         });
-      
+
       // If max retries exceeded, move to dead letter
       if (message.retry_count + 1 >= this.maxRetries) {
         await this.moveToDeadLetter(message, error);
       }
     }
   }
-  
+
   private async moveToDeadLetter(message: OutboxMessage, error: Error) {
     await db.transaction(async (trx) => {
-      await trx('outbox')
-        .where('id', message.id)
-        .update({ status: 'failed' });
-      
-      await trx('dead_letter_queue').insert({
+      await trx("outbox").where("id", message.id).update({ status: "failed" });
+
+      await trx("dead_letter_queue").insert({
         id: generateUUID(),
         original_message_id: message.id,
         payload: message.payload,
         error_message: error.message,
-        failed_at: new Date()
+        failed_at: new Date(),
       });
-      
+
       // Alert operations team
       await alerting.send({
-        severity: 'high',
+        severity: "high",
         message: `Outbox message ${message.id} moved to dead letter after ${message.retry_count} retries`,
-        details: { message, error: error.message }
+        details: { message, error: error.message },
       });
     });
   }
@@ -1138,46 +1085,43 @@ class OutboxProcessor {
 async function handleConcurrentOperations(subscriptionId: UUID) {
   const maxRetries = 3;
   let attempt = 0;
-  
+
   while (attempt < maxRetries) {
     try {
       return await db.transaction(async (trx) => {
         // Read current version
-        const subscription = await trx('subscriptions')
-          .where('id', subscriptionId)
-          .first();
-        
+        const subscription = await trx("subscriptions").where("id", subscriptionId).first();
+
         const expectedVersion = subscription.version;
-        
+
         // ... perform business logic ...
-        
+
         // Update with version check
-        const updated = await trx('subscriptions')
-          .where('id', subscriptionId)
-          .where('version', expectedVersion)  // Optimistic lock
+        const updated = await trx("subscriptions")
+          .where("id", subscriptionId)
+          .where("version", expectedVersion) // Optimistic lock
           .update({
             // ... updates ...
-            version: expectedVersion + 1
+            version: expectedVersion + 1,
           });
-        
+
         if (updated === 0) {
-          throw new ConcurrencyError('Subscription was modified by another transaction');
+          throw new ConcurrencyError("Subscription was modified by another transaction");
         }
-        
+
         return { success: true };
       });
-      
     } catch (error) {
       if (error instanceof ConcurrencyError && attempt < maxRetries - 1) {
         attempt++;
-        await sleep(Math.pow(2, attempt) * 100);  // Exponential backoff
+        await sleep(Math.pow(2, attempt) * 100); // Exponential backoff
         continue;
       }
       throw error;
     }
   }
-  
-  throw new ConcurrencyError('Max retries exceeded');
+
+  throw new ConcurrencyError("Max retries exceeded");
 }
 ```
 
@@ -1186,14 +1130,14 @@ async function handleConcurrentOperations(subscriptionId: UUID) {
 ```typescript
 async function acquireQueueLock(queueId: UUID, trx: Transaction): Promise<void> {
   // Advisory lock at database level
-  await trx.raw('SELECT pg_advisory_xact_lock(?)', [hashUUID(queueId)]);
+  await trx.raw("SELECT pg_advisory_xact_lock(?)", [hashUUID(queueId)]);
 }
 
 async function performQueueOperation(queueId: UUID, operation: Function) {
   return await db.transaction(async (trx) => {
     // Acquire queue-level lock
     await acquireQueueLock(queueId, trx);
-    
+
     // Now perform operation with exclusive access to queue
     return await operation(trx);
   });
@@ -1205,20 +1149,20 @@ async function performQueueOperation(queueId: UUID, operation: Function) {
 ### Unit Tests (State Machine Validation)
 
 ```typescript
-describe('Subscription State Machine', () => {
-  it('should allow ACTIVE → FROZEN transition', () => {
-    const subscription = new Subscription({ status: 'ACTIVE' });
-    expect(subscription.canTransitionTo('FROZEN')).toBe(true);
+describe("Subscription State Machine", () => {
+  it("should allow ACTIVE → FROZEN transition", () => {
+    const subscription = new Subscription({ status: "ACTIVE" });
+    expect(subscription.canTransitionTo("FROZEN")).toBe(true);
   });
-  
-  it('should reject CANCELLED → FROZEN transition', () => {
-    const subscription = new Subscription({ status: 'CANCELLED' });
-    expect(subscription.canTransitionTo('FROZEN')).toBe(false);
+
+  it("should reject CANCELLED → FROZEN transition", () => {
+    const subscription = new Subscription({ status: "CANCELLED" });
+    expect(subscription.canTransitionTo("FROZEN")).toBe(false);
   });
-  
-  it('should reject TRANSFERRING → FROZEN transition', () => {
-    const subscription = new Subscription({ status: 'TRANSFERRING' });
-    expect(subscription.canTransitionTo('FROZEN')).toBe(false);
+
+  it("should reject TRANSFERRING → FROZEN transition", () => {
+    const subscription = new Subscription({ status: "TRANSFERRING" });
+    expect(subscription.canTransitionTo("FROZEN")).toBe(false);
   });
 });
 ```
@@ -1226,29 +1170,23 @@ describe('Subscription State Machine', () => {
 ### Integration Tests (Transaction Atomicity)
 
 ```typescript
-describe('Freeze Operation Transaction', () => {
-  it('should rollback freeze if slot shift fails', async () => {
+describe("Freeze Operation Transaction", () => {
+  it("should rollback freeze if slot shift fails", async () => {
     const subscriptionId = await createTestSubscription();
-    
+
     // Inject failure in slot shift
-    jest.spyOn(db, 'update').mockRejectedValueOnce(new Error('DB error'));
-    
-    await expect(
-      freezeSubscription(subscriptionId)
-    ).rejects.toThrow();
-    
+    jest.spyOn(db, "update").mockRejectedValueOnce(new Error("DB error"));
+
+    await expect(freezeSubscription(subscriptionId)).rejects.toThrow();
+
     // Verify subscription still ACTIVE (rollback occurred)
-    const subscription = await db('subscriptions')
-      .where('id', subscriptionId)
-      .first();
-    
-    expect(subscription.status).toBe('ACTIVE');
-    
+    const subscription = await db("subscriptions").where("id", subscriptionId).first();
+
+    expect(subscription.status).toBe("ACTIVE");
+
     // Verify no events were persisted
-    const events = await db('subscription_events')
-      .where('aggregate_id', subscriptionId)
-      .where('event_type', 'SubscriptionFrozen');
-    
+    const events = await db("subscription_events").where("aggregate_id", subscriptionId).where("event_type", "SubscriptionFrozen");
+
     expect(events.length).toBe(0);
   });
 });
@@ -1257,34 +1195,28 @@ describe('Freeze Operation Transaction', () => {
 ### Property-Based Tests (Invariant Validation)
 
 ```typescript
-import { fc } from 'fast-check';
+import { fc } from "fast-check";
 
-describe('Slot Invariants', () => {
-  it('should never have duplicate slot indices after random operations', async () => {
+describe("Slot Invariants", () => {
+  it("should never have duplicate slot indices after random operations", async () => {
     await fc.assert(
       fc.asyncProperty(
-        fc.array(
-          fc.oneof(
-            fc.constant({ type: 'freeze' }),
-            fc.constant({ type: 'unfreeze' }),
-            fc.constant({ type: 'transfer' })
-          ),
-          { minLength: 10, maxLength: 50 }
-        ),
+        fc.array(fc.oneof(fc.constant({ type: "freeze" }), fc.constant({ type: "unfreeze" }), fc.constant({ type: "transfer" })), {
+          minLength: 10,
+          maxLength: 50,
+        }),
         async (operations) => {
           const queueId = await setupTestQueue();
-          
+
           // Apply random operations
           for (const op of operations) {
             await applyOperation(queueId, op);
           }
-          
+
           // Verify no duplicate slots
-          const slots = await db('subscriptions')
-            .where('queue_id', queueId)
-            .select('slot_index');
-          
-          const uniqueSlots = new Set(slots.map(s => s.slot_index));
+          const slots = await db("subscriptions").where("queue_id", queueId).select("slot_index");
+
+          const uniqueSlots = new Set(slots.map((s) => s.slot_index));
           expect(slots.length).toBe(uniqueSlots.size);
         }
       ),
@@ -1297,32 +1229,28 @@ describe('Slot Invariants', () => {
 ### Chaos Engineering Tests
 
 ```typescript
-describe('Failure Injection', () => {
-  it('should maintain consistency under network partitions', async () => {
+describe("Failure Injection", () => {
+  it("should maintain consistency under network partitions", async () => {
     const subscriptionId = await createTestSubscription();
-    
+
     // Simulate network partition between app and external service
     const networkPartition = simulateNetworkPartition();
-    
+
     try {
       await freezeSubscription(subscriptionId);
     } catch (error) {
       // Operation may fail, that's ok
     }
-    
+
     networkPartition.restore();
-    
+
     // Verify system eventually reaches consistent state
     await waitForConsistency();
-    
-    const subscription = await db('subscriptions')
-      .where('id', subscriptionId)
-      .first();
-    
-    const events = await db('subscription_events')
-      .where('aggregate_id', subscriptionId)
-      .orderBy('event_version');
-    
+
+    const subscription = await db("subscriptions").where("id", subscriptionId).first();
+
+    const events = await db("subscription_events").where("aggregate_id", subscriptionId).orderBy("event_version");
+
     // State must match events
     const reconstructedState = replayEvents(events);
     expect(subscription.status).toBe(reconstructedState.status);
@@ -1337,30 +1265,30 @@ describe('Failure Injection', () => {
 ```typescript
 const metrics = {
   // Operation metrics
-  'subscription.freeze.count': counter,
-  'subscription.freeze.duration': histogram,
-  'subscription.freeze.errors': counter,
-  
-  'subscription.unfreeze.count': counter,
-  'subscription.transfer.count': counter,
-  
+  "subscription.freeze.count": counter,
+  "subscription.freeze.duration": histogram,
+  "subscription.freeze.errors": counter,
+
+  "subscription.unfreeze.count": counter,
+  "subscription.transfer.count": counter,
+
   // Performance metrics
-  'slot.shift.duration': histogram,
-  'slot.shift.affected_count': histogram,
-  
+  "slot.shift.duration": histogram,
+  "slot.shift.affected_count": histogram,
+
   // Consistency metrics
-  'slot.duplicate.detected': counter,
-  'slot.gap.detected': counter,
-  'event.version.conflict': counter,
-  
+  "slot.duplicate.detected": counter,
+  "slot.gap.detected": counter,
+  "event.version.conflict": counter,
+
   // Saga metrics
-  'saga.compensation.triggered': counter,
-  'saga.step.retry.count': counter,
-  
+  "saga.compensation.triggered": counter,
+  "saga.step.retry.count": counter,
+
   // Outbox metrics
-  'outbox.pending.count': gauge,
-  'outbox.processing.duration': histogram,
-  'outbox.dead_letter.count': counter
+  "outbox.pending.count": gauge,
+  "outbox.processing.duration": histogram,
+  "outbox.dead_letter.count": counter,
 };
 ```
 
@@ -1368,27 +1296,26 @@ const metrics = {
 
 ```typescript
 async function freezeSubscriptionWithTracing(subscriptionId: UUID) {
-  const span = tracer.startSpan('freeze_subscription');
-  span.setTag('subscription_id', subscriptionId);
-  
+  const span = tracer.startSpan("freeze_subscription");
+  span.setTag("subscription_id", subscriptionId);
+
   try {
     // Inject trace context into correlation ID
     const correlationId = generateCorrelationId(span.context());
-    
+
     const result = await commandHandler.handle({
-      type: 'FreezeSubscription',
+      type: "FreezeSubscription",
       subscriptionId,
-      correlationId
+      correlationId,
     });
-    
-    span.setTag('slots_shifted', result.slotsShifted);
+
+    span.setTag("slots_shifted", result.slotsShifted);
     span.finish();
-    
+
     return result;
-    
   } catch (error) {
-    span.setTag('error', true);
-    span.log({ event: 'error', message: error.message });
+    span.setTag("error", true);
+    span.log({ event: "error", message: error.message });
     span.finish();
     throw error;
   }
@@ -1403,18 +1330,18 @@ alerts:
     condition: subscription.freeze.duration > 5s
     severity: warning
     message: "Freeze operation taking longer than expected"
-    
+
   - name: SlotDuplicateDetected
     condition: slot.duplicate.detected > 0
     severity: critical
     message: "Data integrity violation: duplicate slot indices"
     action: page_on_call
-    
+
   - name: OutboxBacklog
     condition: outbox.pending.count > 1000
     severity: warning
     message: "Outbox backlog building up"
-    
+
   - name: CompensationFrequency
     condition: saga.compensation.triggered > 10 per hour
     severity: critical
@@ -1432,12 +1359,12 @@ CREATE TABLE subscription_events (...);
 CREATE TABLE outbox (...);
 
 -- Migration 002: Add expiration tracking
-ALTER TABLE subscriptions 
+ALTER TABLE subscriptions
 ADD COLUMN total_freeze_duration INTERVAL DEFAULT '0',
 ADD COLUMN adjusted_expiration_date TIMESTAMPTZ;
 
 -- Backfill expiration dates
-UPDATE subscriptions 
+UPDATE subscriptions
 SET adjusted_expiration_date = original_expiration_date
 WHERE adjusted_expiration_date IS NULL;
 
@@ -1450,50 +1377,44 @@ CREATE TABLE ownership_transfers (...);
 ```typescript
 // Daily reconciliation job
 async function reconcileSlotIntegrity() {
-  const queues = await db('slot_queue_state').select();
-  
+  const queues = await db("slot_queue_state").select();
+
   for (const queue of queues) {
     await db.transaction(async (trx) => {
       // Get all subscriptions in queue
-      const subscriptions = await trx('subscriptions')
-        .where('queue_id', queue.queue_id)
-        .orderBy('slot_index')
-        .select();
-      
+      const subscriptions = await trx("subscriptions").where("queue_id", queue.queue_id).orderBy("slot_index").select();
+
       // Check for duplicates
-      const slots = subscriptions.map(s => s.slot_index);
+      const slots = subscriptions.map((s) => s.slot_index);
       const duplicates = slots.filter((s, i) => slots.indexOf(s) !== i);
-      
+
       if (duplicates.length > 0) {
         await alerting.send({
-          severity: 'critical',
+          severity: "critical",
           message: `Duplicate slots detected in queue ${queue.queue_id}`,
-          details: { duplicates }
+          details: { duplicates },
         });
       }
-      
+
       // Check for gaps
-      const expectedSlots = Array.from(
-        { length: subscriptions.length },
-        (_, i) => i + 1
-      );
-      const actualSlots = subscriptions.map(s => s.slot_index);
-      const gaps = expectedSlots.filter(s => !actualSlots.includes(s));
-      
+      const expectedSlots = Array.from({ length: subscriptions.length }, (_, i) => i + 1);
+      const actualSlots = subscriptions.map((s) => s.slot_index);
+      const gaps = expectedSlots.filter((s) => !actualSlots.includes(s));
+
       if (gaps.length > 0) {
         // Auto-repair: compress gaps
         for (let i = 0; i < subscriptions.length; i++) {
           if (subscriptions[i].slot_index !== i + 1) {
-            await trx('subscriptions')
-              .where('id', subscriptions[i].id)
+            await trx("subscriptions")
+              .where("id", subscriptions[i].id)
               .update({ slot_index: i + 1 });
           }
         }
-        
+
         await alerting.send({
-          severity: 'warning',
+          severity: "warning",
           message: `Gaps repaired in queue ${queue.queue_id}`,
-          details: { gaps, repaired: true }
+          details: { gaps, repaired: true },
         });
       }
     });
@@ -1502,31 +1423,22 @@ async function reconcileSlotIntegrity() {
 
 // Expiration recalculation job
 async function reconcileExpirationDates() {
-  const subscriptions = await db('subscriptions')
-    .whereIn('status', ['ACTIVE', 'FROZEN'])
-    .select();
-  
+  const subscriptions = await db("subscriptions").whereIn("status", ["ACTIVE", "FROZEN"]).select();
+
   const expirationService = new ExpirationCalculationService();
-  
+
   for (const subscription of subscriptions) {
     await db.transaction(async (trx) => {
-      const calculatedExpiration = await expirationService
-        .calculateAdjustedExpiration(subscription.id, trx);
-      
-      if (calculatedExpiration.getTime() !== 
-          subscription.adjusted_expiration_date.getTime()) {
-        
-        await trx('subscriptions')
-          .where('id', subscription.id)
-          .update({
-            adjusted_expiration_date: calculatedExpiration
-          });
-        
+      const calculatedExpiration = await expirationService.calculateAdjustedExpiration(subscription.id, trx);
+
+      if (calculatedExpiration.getTime() !== subscription.adjusted_expiration_date.getTime()) {
+        await trx("subscriptions").where("id", subscription.id).update({
+          adjusted_expiration_date: calculatedExpiration,
+        });
+
         // Log discrepancy
         console.warn(
-          `Expiration mismatch for ${subscription.id}: ` +
-          `stored=${subscription.adjusted_expiration_date}, ` +
-          `calculated=${calculatedExpiration}`
+          `Expiration mismatch for ${subscription.id}: ` + `stored=${subscription.adjusted_expiration_date}, ` + `calculated=${calculatedExpiration}`
         );
       }
     });
@@ -1542,34 +1454,40 @@ async function reconcileExpirationDates() {
 ## Scenario: Ownership transfer stuck in "in_progress" state
 
 ### Detection
+
 - Alert: ownership_transfer.stuck > 1 hour
-- Query: SELECT * FROM ownership_transfers WHERE status = 'in_progress' 
-         AND initiated_at < NOW() - INTERVAL '1 hour'
+- Query: SELECT \* FROM ownership_transfers WHERE status = 'in_progress'
+  AND initiated_at < NOW() - INTERVAL '1 hour'
 
 ### Investigation
+
 1. Check saga workflow status in Temporal UI
 2. Review event log for subscription
 3. Check outbox for pending messages
 
 ### Resolution
+
 1. If saga workflow failed: manually trigger compensation
 2. If workflow lost: mark transfer as failed, restore original state
 3. Notify affected users
 
 ### SQL Commands
 ```
+
 -- Mark transfer as failed
-UPDATE ownership_transfers 
-SET status = 'failed', 
-    completed_at = NOW() 
+UPDATE ownership_transfers
+SET status = 'failed',
+completed_at = NOW()
 WHERE id = '<transfer_id>';
 
 -- Restore subscription to original owner if needed
-UPDATE subscriptions 
+UPDATE subscriptions
 SET owner_id = '<original_owner>',
-    version = version + 1
+version = version + 1
 WHERE id = '<subscription_id>';
+
 ```
+
 ```
 
 ## Performance Optimization
@@ -1578,7 +1496,7 @@ WHERE id = '<subscription_id>';
 
 ```sql
 -- Critical read paths
-CREATE INDEX CONCURRENTLY idx_subscription_owner_status 
+CREATE INDEX CONCURRENTLY idx_subscription_owner_status
 ON subscriptions(owner_id, status);
 
 CREATE INDEX CONCURRENTLY idx_subscription_expiration_status
@@ -1603,22 +1521,18 @@ WHERE status = 'FROZEN';
 ```typescript
 // BAD: N+1 query problem
 async function getSubscriptionsWithExpiration(ownerIds: UUID[]) {
-  const subscriptions = await db('subscriptions')
-    .whereIn('owner_id', ownerIds)
-    .select();
-  
+  const subscriptions = await db("subscriptions").whereIn("owner_id", ownerIds).select();
+
   for (const sub of subscriptions) {
-    sub.expiration = await calculateExpiration(sub.id);  // N queries!
+    sub.expiration = await calculateExpiration(sub.id); // N queries!
   }
-  
+
   return subscriptions;
 }
 
 // GOOD: Use materialized view and batch load
 async function getSubscriptionsWithExpirationOptimized(ownerIds: UUID[]) {
-  return await db('subscription_expiration_view')
-    .whereIn('owner_id', ownerIds)
-    .select();
+  return await db("subscription_expiration_view").whereIn("owner_id", ownerIds).select();
 }
 ```
 
@@ -1627,33 +1541,31 @@ async function getSubscriptionsWithExpirationOptimized(ownerIds: UUID[]) {
 ```typescript
 class SubscriptionCache {
   private redis: Redis;
-  
+
   async getSubscription(id: UUID): Promise<Subscription | null> {
     // Check L1: in-memory cache (very fast, local)
     const l1 = memoryCache.get(`sub:${id}`);
     if (l1) return l1;
-    
+
     // Check L2: Redis (fast, distributed)
     const l2 = await this.redis.get(`sub:${id}`);
     if (l2) {
       const sub = JSON.parse(l2);
-      memoryCache.set(`sub:${id}`, sub, 60);  // L1 TTL: 1 min
+      memoryCache.set(`sub:${id}`, sub, 60); // L1 TTL: 1 min
       return sub;
     }
-    
+
     // Miss: load from database
-    const sub = await db('subscription_expiration_view')
-      .where('subscription_id', id)
-      .first();
-    
+    const sub = await db("subscription_expiration_view").where("subscription_id", id).first();
+
     if (sub) {
-      await this.redis.setex(`sub:${id}`, 300, JSON.stringify(sub));  // L2 TTL: 5 min
+      await this.redis.setex(`sub:${id}`, 300, JSON.stringify(sub)); // L2 TTL: 5 min
       memoryCache.set(`sub:${id}`, sub, 60);
     }
-    
+
     return sub;
   }
-  
+
   async invalidate(id: UUID) {
     memoryCache.delete(`sub:${id}`);
     await this.redis.del(`sub:${id}`);
@@ -1661,7 +1573,7 @@ class SubscriptionCache {
 }
 
 // Invalidate cache on state change (event handler)
-eventBus.on('SubscriptionFrozen', async (event) => {
+eventBus.on("SubscriptionFrozen", async (event) => {
   await subscriptionCache.invalidate(event.aggregate_id);
 });
 ```
@@ -1672,43 +1584,35 @@ eventBus.on('SubscriptionFrozen', async (event) => {
 
 ```typescript
 interface Permission {
-  resource: 'subscription';
-  action: 'freeze' | 'unfreeze' | 'transfer' | 'view';
+  resource: "subscription";
+  action: "freeze" | "unfreeze" | "transfer" | "view";
   constraints?: {
     owner_only?: boolean;
     admin_override?: boolean;
   };
 }
 
-async function checkPermission(
-  actorId: UUID,
-  subscriptionId: UUID,
-  action: string
-): Promise<boolean> {
-  const subscription = await db('subscriptions')
-    .where('id', subscriptionId)
-    .first();
-  
-  const actor = await db('users')
-    .where('id', actorId)
-    .first();
-  
+async function checkPermission(actorId: UUID, subscriptionId: UUID, action: string): Promise<boolean> {
+  const subscription = await db("subscriptions").where("id", subscriptionId).first();
+
+  const actor = await db("users").where("id", actorId).first();
+
   // Owner can perform all operations
   if (subscription.owner_id === actorId) {
     return true;
   }
-  
+
   // Admin can override
-  if (actor.role === 'admin' && action !== 'transfer') {
+  if (actor.role === "admin" && action !== "transfer") {
     await auditLog.record({
-      action: 'admin_override',
+      action: "admin_override",
       actor_id: actorId,
       subscription_id: subscriptionId,
-      timestamp: new Date()
+      timestamp: new Date(),
     });
     return true;
   }
-  
+
   return false;
 }
 ```
@@ -1719,7 +1623,7 @@ async function checkPermission(
 class AuditLogger {
   async logOperation(operation: {
     actor_id: UUID;
-    actor_type: 'user' | 'admin' | 'system';
+    actor_type: "user" | "admin" | "system";
     action: string;
     resource_type: string;
     resource_id: UUID;
@@ -1729,10 +1633,10 @@ class AuditLogger {
     error_message?: string;
     metadata?: object;
   }) {
-    await db('audit_log').insert({
+    await db("audit_log").insert({
       id: generateUUID(),
       ...operation,
-      timestamp: new Date()
+      timestamp: new Date(),
     });
   }
 }
@@ -1742,7 +1646,7 @@ async function handleCommand(command: Command, context: RequestContext) {
   const startTime = Date.now();
   let success = false;
   let error = null;
-  
+
   try {
     const result = await executeCommand(command);
     success = true;
@@ -1755,7 +1659,7 @@ async function handleCommand(command: Command, context: RequestContext) {
       actor_id: context.userId,
       actor_type: context.userRole,
       action: command.type,
-      resource_type: 'subscription',
+      resource_type: "subscription",
       resource_id: command.subscriptionId,
       ip_address: context.ipAddress,
       user_agent: context.userAgent,
@@ -1763,8 +1667,8 @@ async function handleCommand(command: Command, context: RequestContext) {
       error_message: error?.message,
       metadata: {
         duration_ms: Date.now() - startTime,
-        correlation_id: command.correlationId
-      }
+        correlation_id: command.correlationId,
+      },
     });
   }
 }
@@ -1801,61 +1705,51 @@ find /backups -name "*.dump" -mtime +30 -delete
 ```typescript
 async function rebuildStateFromEvents(subscriptionId: UUID) {
   // Load all events
-  const events = await db('subscription_events')
-    .where('aggregate_id', subscriptionId)
-    .orderBy('event_version', 'asc')
-    .select();
-  
+  const events = await db("subscription_events").where("aggregate_id", subscriptionId).orderBy("event_version", "asc").select();
+
   // Initialize empty state
   let state: SubscriptionState = {
     id: subscriptionId,
     status: null,
     owner_id: null,
     slot_index: null,
-    total_freeze_duration: 0
+    total_freeze_duration: 0,
   };
-  
+
   // Replay events
   for (const event of events) {
     state = applyEvent(state, event);
   }
-  
+
   // Verify against current database state
-  const currentState = await db('subscriptions')
-    .where('id', subscriptionId)
-    .first();
-  
+  const currentState = await db("subscriptions").where("id", subscriptionId).first();
+
   if (!statesMatch(state, currentState)) {
-    throw new Error(
-      `State mismatch for ${subscriptionId}: ` +
-      `events=${JSON.stringify(state)}, ` +
-      `db=${JSON.stringify(currentState)}`
-    );
+    throw new Error(`State mismatch for ${subscriptionId}: ` + `events=${JSON.stringify(state)}, ` + `db=${JSON.stringify(currentState)}`);
   }
-  
+
   return state;
 }
 
 function applyEvent(state: SubscriptionState, event: Event): SubscriptionState {
   switch (event.event_type) {
-    case 'SubscriptionFrozen':
-      return { ...state, status: 'FROZEN' };
-      
-    case 'SubscriptionUnfrozen':
+    case "SubscriptionFrozen":
+      return { ...state, status: "FROZEN" };
+
+    case "SubscriptionUnfrozen":
       return {
         ...state,
-        status: 'ACTIVE',
-        total_freeze_duration: state.total_freeze_duration + 
-          event.event_data.frozen_duration
+        status: "ACTIVE",
+        total_freeze_duration: state.total_freeze_duration + event.event_data.frozen_duration,
       };
-      
-    case 'OwnershipTransferred':
+
+    case "OwnershipTransferred":
       return {
         ...state,
         owner_id: event.event_data.to_owner,
-        slot_index: event.event_data.slot_reallocation.inserted_at_slot
+        slot_index: event.event_data.slot_reallocation.inserted_at_slot,
       };
-      
+
     default:
       return state;
   }
@@ -1865,15 +1759,17 @@ function applyEvent(state: SubscriptionState, event: Event): SubscriptionState {
 ## Implementation Checklist
 
 ### Phase 1: Foundation (Weeks 1-3)
+
 - [ ] Set up PostgreSQL database with replication
 - [ ] Implement core domain models (Subscription, Queue)
 - [ ] Build state machine with transition validation
 - [ ] Create event store table and persistence logic
-- [ ] Implement command handlers for freeze/unfreeze/transfer
+- [x] Implement command handlers for freeze/unfreeze (transfer pending)
 - [ ] Write unit tests for state machine
 - [ ] Implement slot shift algorithm with locking
 
 ### Phase 2: Consistency (Weeks 4-5)
+
 - [ ] Implement transactional outbox pattern
 - [ ] Add optimistic locking with version numbers
 - [ ] Build expiration calculation service
@@ -1882,6 +1778,7 @@ function applyEvent(state: SubscriptionState, event: Event): SubscriptionState {
 - [ ] Implement reconciliation jobs
 
 ### Phase 3: Scalability (Weeks 6-7)
+
 - [ ] Set up Temporal workflow engine
 - [ ] Implement saga orchestration for freeze/transfer
 - [ ] Build compensation handlers
@@ -1890,6 +1787,7 @@ function applyEvent(state: SubscriptionState, event: Event): SubscriptionState {
 - [ ] Load testing and performance tuning
 
 ### Phase 4: Observability (Week 8)
+
 - [ ] Add distributed tracing (OpenTelemetry)
 - [ ] Implement metrics collection (Prometheus)
 - [ ] Set up dashboards (Grafana)
@@ -1897,6 +1795,7 @@ function applyEvent(state: SubscriptionState, event: Event): SubscriptionState {
 - [ ] Create operational runbooks
 
 ### Phase 5: Production Readiness (Weeks 9-10)
+
 - [ ] Security audit (permission model, SQL injection)
 - [ ] Implement rate limiting and abuse prevention
 - [ ] Set up backup and disaster recovery
